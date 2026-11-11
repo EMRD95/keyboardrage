@@ -103,7 +103,7 @@ class FractalWildsBackground implements ThreeThemeRuntime {
   }
 }
 export const fractalWildsTheme:CustomThreeThemeDefinition={
-  id:'fractal-wilds-test',label:'Fractal Wilds · Test (3D)',
+  id:'fractal-wilds-test',label:'Fractal Wilds (3D)',
   kind:'three',backgroundType:'custom',renderOrder:-93,
   createBackground:context=>new FractalWildsBackground(context),
 };
