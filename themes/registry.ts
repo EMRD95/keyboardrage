@@ -10,6 +10,7 @@ import { aestrethraTheme } from './aestrethra.js';
 import { infiniteTubesTheme } from './infinite-tubes.js';
 import { hyperspaceTheme } from './hyperspace.js';
 import { fractalWorldsTheme } from './fractal-worlds.js';
+import { fractalWildsTheme } from './fractal-wilds.js';
 import { axiomataTheme } from './axiomata.js';
 import { castleTheme } from './castle.js';
 import { boxTheme } from './box.js';
@@ -30,6 +31,7 @@ export const THEME_OPTIONS: ThemeDefinition[] = [
   fractalFlowTheme,           // Neon Fractal (3D)
   infiniteTubesTheme,         // Infinite Tubes (3D)
   fractalWorldsTheme,         // Fractal Worlds (3D)
+  fractalWildsTheme,          // Fractal Wilds, standalone experimental nature world
   castleTheme,                // Castle (3D)
   // deepFractalTheme,        // Deep Fractal (3D) — hidden
   // kleinianAtmoTheme,       // Kleinian Atmo (3D) — hidden
