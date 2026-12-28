@@ -9,6 +9,21 @@ test('three minutes of sustained expert play clear the full payout backlog after
   const p=new PinBoard();
   let seed=255;
   const w=new Wheel(()=>((seed=Math.imul(seed,1664525)+12345>>>0)/4294967296));
+  const ring=t.ring.bind(t);
+  let count=0,min=Infinity;
+  t.ring=function(...args){
+    const n=this.disks.length;
+    ring(...args);count++;
+    for(const c of this.disks.slice(n)) {
+      assert.ok(c.z-.5>this.face);
+      for(const d of this.disks)if(c.tower!==d.tower){
+        const up=Math.min(1,Math.abs(1-2*(d.qx*d.qx+d.qz*d.qz)));
+        if(Math.abs(c.y-d.y)>.08+.08*up+.5*Math.sqrt(1-up*up))continue;
+        const dist=Math.hypot(d.x-c.x,d.z-c.z);min=Math.min(min,dist);
+        assert.ok(dist>1.007,`new ring overlaps stock: ${dist} at award ${c.tower}, neighbour ${d.id}`);
+      }
+    }
+  };
   const dt=1/60;
   let keyTime=0, keys=0,peak=0,backlog=0;
   const stats=()=>({peak,backlog,pool:t.disks.length,words:r.words,mints:r.mints.length,drops:r.pending,
@@ -34,11 +49,8 @@ test('three minutes of sustained expert play clear the full payout backlog after
   assert.equal(r.words,480);assert.ok(r.sprintId>=5);
   assert.deepEqual([r.pending,r.marked,r.balls,r.spins,r.towers,p.balls.length,w.busy],[0,0,0,0,0,0,false]);
   assert.equal(t.building,0);
-  for(const press of t.presses) {
-    const coins=t.disks.filter(c=>c.tower===press.id);
-    assert.equal(coins.length,40);
-    assert.ok(coins.every(c=>Math.hypot(c.x-press.x,c.z-press.z)<.94 && Math.hypot(c.qx,c.qz)<.05));
-  }
+  assert.equal(count,t.built*8);
+  console.log({count,min});
   assert.ok(w.resolved>=70 && p.scored>=180 && t.built>=40);
   assert.ok(t.lost>t.won && t.won>0);
 });

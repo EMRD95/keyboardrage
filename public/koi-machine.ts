@@ -6,7 +6,7 @@ import { Panel } from './koi-panel.js';
 import { PhysXPusherWorld } from './pusher-physx.js';
 import { Gauge } from './koi-gauge.js';
 import { DURATION } from './koi-engine.js';
-import { KoiTable } from './koi-table.js';
+import { HEIGHT, KoiTable } from './koi-table.js';
 import { Feedback } from './koi-feedback.js';
 import { MedalBatch } from './koi-medals.js';
 import { layout, scenery, blade, marquee, consolePlate, guide, type Art, type Frame } from './koi-art.js';
@@ -53,19 +53,19 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
   }
   function sync(dt=0) {
     const {w,h,cx,unit,near,deck,back,front,magnify,y,narrow}=frame;
-    const mh=unit*.84*.78*magnify(table.face);
+    const mh=unit*.84*HEIGHT*magnify(table.face);
     motor.place(cx,y(table.face)-mh/2,near*magnify(table.face),mh);
-    const sw=near*.77,sh=(deck-back)*.89;
+    const sw=near*.77,sh=(deck-back)*.89,signTop=back-unit*.49;
     wings.sync(frame,wheel,pin,r,motion.matches);
     syncPace();
     const key=`${r.streak%15}:${r.litGems}:${!!r.rush}:${!!r.warning}:${r.lastCost}:${r.dirty}:${r.receipt?.text??''}:${r.pending}`;
     if (key!==lastSign) {
       sign.draw(sw,sh,resolution,(c,w,h)=>marquee(c,w,h,art,r));
-      sign.place(cx,back+sh/2,sw,sh);
+      sign.place(cx,signTop+sh/2,sw,sh);
       lastSign=key;
     }
     const pct=r.rush>0?r.rush/DURATION:r.charge;
-    meter.place(cx,back+sh*.924,pct*sw,Math.max(2,sh*.055));
+    meter.place(cx,signTop+sh*.924,pct*sw,Math.max(2,sh*.055));
     const stamp=`${r.words}:${r.streak}:${r.treasure}`;
     if (stamp!==lastCount) {
       const cw=near*(narrow?.96:.63),ch=Math.min((h-front)*.91,cw*.24);

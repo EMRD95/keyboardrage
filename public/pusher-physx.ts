@@ -105,6 +105,15 @@ export class PhysXPusherWorld {
   private dispatcher: any;
   private material: any;
   private disposed = false;
+  private medalMaterial:any;
+  private die?:{r:number;h:number;mesh:any;geometry:any};
+  private profile?: { facets:number; bevel:number; grip:number; slide:number; bed:number };
+
+  // Opt in before scene creation. Native cabinets keep their original ABI and solver.
+  useMedals(profile: NonNullable<PhysXPusherWorld['profile']>) {
+    if(this.scene)throw Error('Medal profile must precede scene creation');
+    this.profile=profile;
+  }
 
   static async create(options: { dynamicCCD?: 'sweep' | 'speculative' } = {}): Promise<PhysXPusherWorld> {
     const p = await PhysX();
@@ -186,8 +195,11 @@ export class PhysXPusherWorld {
     desc.gravity = v; desc.cpuDispatcher = this.dispatcher; desc.filterShader = p.DefaultFilterShader();
     desc.flags.raise(p.PxSceneFlagEnum.eENABLE_CCD);
     desc.flags.raise(p.PxSceneFlagEnum.eENABLE_STABILIZATION);
+    if(this.profile)desc.solverType=p.PxSolverTypeEnum.eTGS;
     this.scene = this.physics.createScene(desc);
-    this.material = this.physics.createMaterial(.08,.08,.02);
+    const f=this.profile;
+    this.material = this.physics.createMaterial(f?.bed??.08,f?.bed??.08,.02);
+    if(f)this.medalMaterial=this.physics.createMaterial(f.grip,f.slide,.025);
     p.destroy(v); p.destroy(desc); p.destroy(scale);
     return this.scene.ptr ? 1 : 0;
   }
@@ -197,25 +209,35 @@ export class PhysXPusherWorld {
     const t=new p.PxTransform(v,q); p.destroy(v);p.destroy(q);return t;
   }
 
-  private body(geometry:any,x:number,y:number,z:number,mass:number,kinematic:boolean): number {
+  private body(geometry:any,x:number,y:number,z:number,mass:number,kinematic:boolean,medal?:{r:number;h:number}): number {
     if (!this.scene || this.disposed) return 0;
     const p=this.p, t=this.transform(x,y,z), dynamic=mass>0 || kinematic;
     const actor=dynamic?this.physics.createRigidDynamic(t):this.physics.createRigidStatic(t);
     p.destroy(t);
     const flags=new p.PxShapeFlags(p.PxShapeFlagEnum.eSIMULATION_SHAPE|p.PxShapeFlagEnum.eSCENE_QUERY_SHAPE);
-    const shape=this.physics.createShape(geometry,this.material,true,flags);
+    const shape=this.physics.createShape(geometry,medal?this.medalMaterial:this.material,true,flags);
     p.destroy(flags);
     // The vendor default shader ORs word2 into pair flags. Scene/body flags
     // alone do NOT enable sweep CCD contact detection.
     const filter=new p.PxFilterData(1,1,p.PxPairFlagEnum.eDETECT_CCD_CONTACT,0);
     shape.setSimulationFilterData(filter);p.destroy(filter);
-    shape.setContactOffset(.002);shape.setRestOffset(0);
+    shape.setContactOffset(this.profile?.facets ? .008 : .002);shape.setRestOffset(0);
     actor.attachShape(shape);
     // attachShape takes a reference; release our creator reference, NOT destroy().
     shape.release();
     if(dynamic){
       p.PxRigidBodyExt.prototype.setMassAndUpdateInertia(actor,mass>0?mass:1);
-      actor.setSolverIterationCounts(8,2);
+      if(medal) {
+        // The hull is faceted, but the mass distribution is a uniform disk.
+        const axial=mass*medal.r**2/2, across=axial/2+mass*medal.h**2/12;
+        const frame=this.transform(0,0,0), inertia=new p.PxVec3(across,axial,across);
+        actor.setCMassLocalPose(frame);actor.setMassSpaceInertiaTensor(inertia);
+        p.destroy(inertia);p.destroy(frame);
+        actor.setRigidBodyFlag(p.PxRigidBodyFlagEnum.eENABLE_GYROSCOPIC_FORCES,true);
+        actor.setMaxAngularVelocity(60);
+        actor.setMaxDepenetrationVelocity(2);
+      }
+      actor.setSolverIterationCounts(medal?20:8,2);
       actor.setSleepThreshold(.00005);
       actor.setLinearDamping(.02);actor.setAngularDamping(.05);
       actor.setRigidBodyFlag(p.PxRigidBodyFlagEnum.eKINEMATIC,kinematic);
@@ -227,18 +249,28 @@ export class PhysXPusherWorld {
 
   private coin(x:number,y:number,z:number,r:number,h:number,mass:number):number {
     if(!this.scene || this.disposed)return 0;
+    if(this.die && this.die.r===r && this.die.h===h)
+      return this.body(this.die.geometry,x,y,z,mass,false,{r,h});
     const p=this.p, points=new p.PxArray_PxVec3(), v=new p.PxVec3(0,0,0);
-    for(let side=0;side<2;side++)for(let i=0;i<20;i++){
-      const a=i*Math.PI/10;v.x=r*Math.cos(a);v.y=(side-.5)*h;v.z=r*Math.sin(a);points.pushBack(v);
+    const facets=this.profile?.facets??20, b=this.profile?.bevel??0;
+    const rings=b ? [[r-b,-h/2],[r,b-h/2],[r,h/2-b],[r-b,h/2]] : [[r,-h/2],[r,h/2]];
+    for(const [radius,y] of rings)for(let i=0;i<facets;i++){
+      const a=i*Math.PI/(facets/2);v.x=radius*Math.cos(a);v.y=y;v.z=radius*Math.sin(a);points.pushBack(v);
     }
     const desc=new p.PxConvexMeshDesc(), params=new p.PxCookingParams(this.physics.getTolerancesScale());
-    desc.points.count=40;desc.points.stride=12;desc.points.data=points.begin().ptr;
+    desc.points.count=rings.length*facets;desc.points.stride=12;desc.points.data=points.begin().ptr;
     const flags=new p.PxConvexFlags(p.PxConvexFlagEnum.eCOMPUTE_CONVEX);desc.flags=flags;
     const mesh=p.CreateConvexMesh(params,desc);
     p.destroy(flags);p.destroy(params);p.destroy(desc);p.destroy(v);p.destroy(points);
     if(!mesh.ptr)return 0;
     const geometry=new p.PxConvexMeshGeometry(mesh);
-    try{return this.body(geometry,x,y,z,mass,false);}finally{p.destroy(geometry);mesh.release();}
+    // Keep one creator reference until clear(). Each attached shape also
+    // retains its own reference. Unrelated sizes take the uncached path.
+    if(this.profile && !this.die){
+      this.die={r,h,mesh,geometry};
+      return this.body(geometry,x,y,z,mass,false,{r,h});
+    }
+    try{return this.body(geometry,x,y,z,mass,false,this.profile?{r,h}:undefined);}finally{p.destroy(geometry);mesh.release();}
   }
 
   private roulette(x:number,y:number,z:number,radius:number,holes:number,holeRadius:number,holeOrbit:number,mass:number):number {
@@ -398,6 +430,8 @@ export class PhysXPusherWorld {
   private clear():void {
     for(const id of this.bodies.keys())this.remove(id);
     this.scene?.release();this.scene=undefined;
+    if(this.die){this.p.destroy(this.die.geometry);this.die.mesh.release();this.die=undefined;}
+    this.medalMaterial?.release();this.medalMaterial=undefined;
     this.material?.release();this.material=undefined;
     if(this.dispatcher)this.p.destroy(this.dispatcher);this.dispatcher=undefined;
     this.physics?.release();this.physics=undefined;

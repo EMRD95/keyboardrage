@@ -34,24 +34,39 @@ if (!require('node:vm').SourceTextModule) {
     assert.equal(b.disks.length,n);assert.equal(paid.length,0);
   });
 
-  test('loaded strokes topple towers, feed the well and lose side returns without paying twice',async t=>{
+  test('loaded strokes carry the centre tower over the edge, feed the well and lose side returns without paying twice',async t=>{
     const {board:b,r,paid,advance,CAPACITY,EDGE,WIDTH}=await open(t);
     const n=b.disks.length,first=b.disks[6],z=first.z;
-    r.pending=256;r.marked=1;r.towers=2;
-    b.update(9,r);assert.equal(r.pending,256);
+    advance(60);
+    r.pending=360;r.marked=1;r.towers=2;
+    b.update(9,r);assert.equal(r.pending,360);
     const frozen=JSON.stringify(b.disks);
     for(const dt of [0,-1,NaN,Infinity])b.update(dt,r);
     assert.equal(JSON.stringify(b.disks),frozen);
-    let early,split=false;
+    // A tower may lag its supporting bed, but a release must never shoot
+    // it forward past that bed while the stack is still supported.
+    const centre=b.disks.filter(c=>c.tower===3);
+    const meanZ=cs=>cs.reduce((s,c)=>s+c.z,0)/cs.length;
+    const initial=meanZ(centre);
+    const support=b.disks.filter(c=>!c.tower && c.y<.32 && Math.hypot(c.x-WIDTH/2,c.z-initial)<1.55);
+    assert.ok(support.length>=5);
+    const startBed=meanZ(support);
+    let early,split=false,carried=0;
     for(let i=0;i<60*30;i++) {
       advance(1);
       if(i===540)early=paid.length;
-      if(b.disks.some(c=>c.tower===1 && c.y<.2))split=true;
+      if(centre.some(c=>c.z>EDGE && c.y<-.32))split=true;
+      if(!split){
+        const travelled=meanZ(centre)-initial;
+        assert.ok(travelled-(meanZ(support)-startBed)<.25,'tower outran supporting stock');
+        if(centre.every(c=>Math.hypot(c.qx,c.qz)<.1))carried=Math.max(carried,travelled);
+      }
       assert.ok(b.disks.length<=CAPACITY);
       for(const c of b.disks)assert.ok(Number.isFinite(c.x+c.y+c.z+c.qw) && c.z>-.08,'finite, no rear spill');
-      assert.equal(n+256+80,r.pending+r.towers*40+b.building+b.disks.length+paid.length+b.lost);
+      assert.equal(n+360+80,r.pending+r.towers*40+b.building+b.disks.length+paid.length+b.lost);
     }
     assert.ok(first.z>z+.05);
+    assert.ok(carried>3.5,`centre tower only travelled ${carried} diameters upright`);
     assert.ok(early>0 && paid.length>early && b.lost>0 && split);
     assert.deepEqual([r.pending,r.marked,r.towers,b.built],[0,0,0,2]);
     assert.equal(r.treasure,20+paid.reduce((a,b)=>a+b,0));
@@ -79,14 +94,17 @@ if (!require('node:vm').SourceTextModule) {
       advance(8);
       assert.ok(c.y<start-.2 && Math.abs(c.qx-q)>.04);
       // Portrait has a taller physical drop in coin diameters. Allow for drag.
-      advance(Math.ceil((Math.sqrt(2*start/38)+.24)*60));assert.ok(c.y<1.6);
+      advance(Math.ceil((Math.sqrt(2*start/150)+.24)*60));assert.ok(c.y<1.6);
     }
     assert.equal(b.disks.length+b.won+b.lost,n+2);
   });
 
   test('one word moves the sleeping stock through contact, not a windfall on the first stroke',async t=>{
-    const {board:b,r,advance}=await open(t);
-    const front=b.disks[10],start=front.z,n=b.disks.length;
+    const {board:b,r,advance,WIDTH}=await open(t);
+    // The loose pack is no longer indexed by row. Pick the first bottom
+    // medal in the path of a coin minted on the centreline.
+    const front=b.disks.filter(c=>c.y<.15 && Math.abs(c.x-WIDTH/2)<1).sort((a,b)=>a.z-b.z)[0];
+    const start=front.z,n=b.disks.length;
     r.finish('common',true,'lake ');
     advance(300);
     assert.ok(front.z>start+.12,'the actual neighbouring medal moves');
@@ -101,7 +119,7 @@ if (!require('node:vm').SourceTextModule) {
     world.imports.px_velocity(drift.id,-3,0,0,0,0,0);
     b.add(mid-PAY_WIDTH/2-.42,1,front,0,5);
     for(const x of [-1,WIDTH+1])b.add(x,1,EDGE-1,0,5);
-    advance(14);
+    advance(10); // after crossing the divider but before reaching the bottom
     assert.equal(good.exit,1);assert.equal(drift.exit,-1);
     assert.ok(drift.x<mid+PAY_WIDTH/2 && drift.y> -2.2);
     assert.deepEqual([b.won,b.lost,paid.length,r.treasure],[0,0,0,20]);
@@ -139,9 +157,9 @@ if (!require('node:vm').SourceTextModule) {
     const mean=k=>cs.reduce((s,c)=>s+c[k],0)/count;
     const x=mean('x'),z=mean('z'),ys=cs.map(c=>c.y);
     return Math.max(...ys)-Math.min(...ys)>.75 &&
-      cs.every(c=>Math.hypot(c.x-x,c.z-z)<1.07 && Math.hypot(c.qx,c.qz)<.05);
+      cs.filter(c=>Math.hypot(c.x-x,c.z-z)<1.2 && Math.hypot(c.qx,c.qz)<.1).length>=.95*count;
   }
-  test('three towers withstand repeated loaded strokes until an earned replacement',async t=>{
+  test('three free stacks keep at least 95% of their coins together through repeated ordinary strokes',async t=>{
     const {board:b,r,advance}=await open(t);
     r.pending=120;
     for(let i=1;i<=12;i++){
@@ -150,30 +168,38 @@ if (!require('node:vm').SourceTextModule) {
     }
     assert.ok(b.lost+b.won>0);
   });
-  test('a press tips the old tower and rebuilds clear staggered courses without another word',async t=>{
+  test('an award lays new rings behind the stock without activating the existing towers',async t=>{
     const {board:b,r,advance,world}=await open(t);
+    advance(30);
+    const start=b.disks.filter(c=>c.tower).map(c=>[c,c.x,c.y,c.z]);
     const sizes=new Set(),seen=new Set();
-    const released=b.disks.filter(c=>c.tower===1);
     r.towers=1;
-    for(let frame=0;frame<150 && !b.built;frame++) {
-      advance(1);
+    for(let i=0;i<240 && !b.built;i++) {
+      b.update(1/120,r);
       const ring=b.disks.filter(c=>c.tower===4);sizes.add(ring.length);
       for(const c of ring)if(!seen.has(c.id)) {
         seen.add(c.id);
-        assert.ok(world.bodies.get(c.id).dynamic);
+        assert.ok(world.bodies.get(c.id).dynamic && c.z-.5>b.face && c.z<3);
         for(const d of b.disks)if(c!==d && Math.abs(c.y-d.y)<.158) {
           assert.ok(Math.hypot(d.x-c.x,d.z-c.z)>.995,`coin ${c.id} born inside ${d.id}`);
         }
       }
-      assert.ok(upright(b.disks,2,54) && upright(b.disks,3,30));
     }
     assert.deepEqual([...sizes],[0,5,10,15,20,25,30,35,40]);
+    assert.ok(start.every(([c,x,y,z])=>Math.hypot(c.x-x,c.y-y,c.z-z)<.02));
     assert.equal(b.built,1);assert.equal(r.towers,0);
-    assert.ok(released.some(c=>c.z>9),'the old tower actually tips forward');
-    advance(300);
     assert.ok(upright(b.disks,4,40));
-    assert.equal(world.joints.size,54+30+40);
+    const cs=b.disks.filter(c=>c.tower===4);
+    const startZ=cs.reduce((s,c)=>s+c.z,0)/cs.length,face=b.face;
+    for(let i=0;i<130;i++) {
+      b.update(1/120,r);
+      const shift=cs.reduce((s,c)=>s+c.z,0)/cs.length-startZ;
+      assert.ok(shift<=b.face-face+.12,'the new tower cannot outrun the common blade');
+      assert.ok(Math.max(...cs.map(c=>c.y))<1.27,'no elevator or kick');
+    }
+    const z=cs.reduce((s,c)=>s+c.z,0)/cs.length;
+    assert.ok(z>3 && cs.filter(c=>Math.abs(c.z-z)<1.2 && Math.hypot(c.qx,c.qz)<.1).length>=36);
+    assert.equal(world.joints.size,0);
     assert.equal(b.disks.length+b.won+b.lost,484+40);
   });
 }
-

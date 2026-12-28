@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Frame } from './koi-art.js';
-import { CAPACITY, EDGE, THICK, WIDTH, type KoiTable } from './koi-table.js';
+import { CAPACITY, EDGE, THICK, WIDTH, MEDAL, type KoiTable } from './koi-table.js';
 
 // The screen projection is shared by the pusher, its contact shadows and the
 // real cylinder meshes. Depth testing sorts tips, stacked coins and tumbles.
@@ -44,7 +44,7 @@ varying float screenY;
 void main() {
   if(screenY>=well) discard;
   vec3 rgb;
-  if(abs(face.y)>.9) {
+  if(abs(local.y)>.0799) {
     vec2 st = local.xz * vec2(.998,-.998) + .5;
     rgb = texture2D(sakura,st).rgb;
     float r=length(local.xz);
@@ -59,7 +59,7 @@ void main() {
     rgb=mix(vec3(.4,.13,.024),vec3(.99,.54,.06),.4+.34*ridge+.23*n.z);
     rgb+=vec3(.65,.61,.41)*(spec*.52+rim*.38);
   }
-  if(props.x>10. && abs(face.y)>.9) {
+  if(props.x>10. && abs(local.y)>.0799) {
     rgb=texture2D(prize,local.xz * vec2(.998,-.998) + .5).rgb;
   } else if(props.x>2.) {
     float lum=dot(rgb,vec3(.35,.52,.13));
@@ -101,7 +101,11 @@ export class MedalBatch {
     this.prize=new THREE.Texture(koi); this.prize.needsUpdate=true;
     this.face = new THREE.Texture(image); this.face.needsUpdate=true;
     for (const body of [false,true]) {
-      const shape = body ? new THREE.CylinderGeometry(.5,.5,THICK,20) : new THREE.PlaneGeometry();
+      const h=THICK/2,b=MEDAL.bevel;
+      const shape = body ? new THREE.LatheGeometry([
+        new THREE.Vector2(0,-h),new THREE.Vector2(.5-b,-h),new THREE.Vector2(.5,b-h),
+        new THREE.Vector2(.5,h-b),new THREE.Vector2(.5-b,h),new THREE.Vector2(0,h)
+      ],MEDAL.facets) : new THREE.PlaneGeometry();
       const geometry=new THREE.InstancedBufferGeometry();
       geometry.index=shape.index;
       for(const key of Object.keys(shape.attributes))geometry.setAttribute(key,shape.attributes[key]);
@@ -128,7 +132,7 @@ export class MedalBatch {
       const appear=!reduced && c.origin ? Math.min(1,c.age/.13) : 1;
       this.size.setX(i,appear*appear*(3-2*appear));i++;
     }
-    for(const m of this.meshes)m.geometry.instanceCount=i;
+    this.meshes[0].geometry.instanceCount=this.meshes[1].geometry.instanceCount=i;
     this.pose.needsUpdate=this.info.needsUpdate=this.size.needsUpdate=true;
   }
   dispose() {

@@ -125,7 +125,13 @@ fs.mkdirSync(out,{recursive:true});
       assert.ok(dial.fill>.99 && dial.delta<1);
       assert.equal(dial.heat,(target-40)/160);
       const sign=await page.evaluate(()=>({lines:window.signText,access:document.querySelector('#koi-result')?.textContent,
-        rows:rig.table.presses.filter(p=>rig.table.disks.filter(c=>c.tower===p.id && Math.hypot(c.x-p.x,c.z-p.z)<1.07).length===p.rows*p.sides).length,
+        rows:[...new Set(rig.table.disks.map(c=>c.tower).filter(Boolean))].filter(id=>{
+          const cs=rig.table.disks.filter(c=>c.tower===id),mean=k=>cs.reduce((s,c)=>s+c[k],0)/cs.length;
+          const x=mean('x'),z=mean('z');
+          const stack=cs.filter(c=>Math.hypot(c.x-x,c.z-z)<1.25 && Math.hypot(c.qx,c.qz)<.12);
+          const heights=stack.map(c=>c.y);
+          return stack.length>=26 && Math.max(...heights)-Math.min(...heights)>.7;
+        }).length,
         left:g.koi.sprintFeed}));
       assert.ok(sign.rows>=2,'two or three assembled towers are still visible during the win');
       assert.ok(sign.lines.includes('15s CLEAR') && sign.lines.includes(`${target} WPM`),JSON.stringify(sign));
@@ -250,7 +256,6 @@ fs.mkdirSync(out,{recursive:true});
     assert.equal(await page.evaluate(()=>g.koi.streak),15);
     const fast=await page.evaluate(()=>g.koi.pace.fall);
     assert.ok(fast>slow);
-    assert.ok(await page.evaluate(()=>rig.table.won>0 && rig.table.lost>0));
     assert.equal(await page.evaluate(()=>voices),muted);
     await page.waitForFunction(()=>rig.table.built && (rig.wheel.busy || rig.wheel.resolved) && rig.pin.bumps && rig.pin.scored,null,{timeout:3500});
     assert.ok(await page.evaluate(()=>rig.pin.scored>0));
@@ -259,6 +264,16 @@ fs.mkdirSync(out,{recursive:true});
     const mintAudit=await page.evaluate(()=>window.mintAudit);
     console.log({firstRun,secondRun,slow,fast,mintAudit});
     assert.equal(mintAudit.starts,15);assert.equal(mintAudit.wrong,0);assert.ok(mintAudit.worst<.2);
+    // Word 15 queues a rear stack, not a guaranteed payout. Let the
+    // common blade advance the bed before checking both routes.
+    if (!await page.evaluate(()=>rig.table.won>0 && rig.table.lost>0)) {
+      await play(15,82);
+      await page.waitForFunction(()=>mintAudit.falls>=30,null,{timeout:2000});
+      const extra=await page.evaluate(()=>window.mintAudit);
+      assert.equal(extra.starts,30);assert.equal(extra.wrong,0);assert.ok(extra.worst<.2);
+    }
+    await page.waitForFunction(()=>rig.table.won>0 && rig.table.lost>0,null,{timeout:3500});
+    assert.ok(await page.evaluate(()=>rig.table.won>0 && rig.table.lost>0));
     const panel=()=>page.screenshot({clip:{x:198,y:822,width:180,height:44}});
     const original=await panel();
     for(let i=0;i<6;i++) {

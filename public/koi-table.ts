@@ -3,11 +3,13 @@ import type { KoiRun } from './koi-engine.js';
 import type { PhysXPusherWorld } from './pusher-physx.js';
 
 // One unit = one coin diameter. Y is height, +Z runs towards the player.
-export const WIDTH=20.65, EDGE=12.88, THICK=.16, CAPACITY=720;
+export const WIDTH=20.65, EDGE=12.88, THICK=.16, CAPACITY=1024;
 export const PAY_WIDTH=WIDTH*.34;
-const DT=1/120, STROKE=2.5, HEIGHT=.78;
-const SIDES=5, ROWS=8, TOWER_SIZE=SIDES*ROWS, BED=2*THICK+.004;
-type Press={x:number; z:number; base:number; hub:number; id:number; sides:number; rows:number};
+export const MEDAL={facets:32,bevel:.012,grip:0.53,slide:0.43,bed:0.09};
+export const HEIGHT=1.31;
+const DT=1/120, STROKE=3, HZ=.46;
+const LANES=[-8.74,8.74,-5.4,5.4], LOAD_Z=1.45;
+const SIDES=5, ROWS=8, TOWER_SIZE=SIDES*ROWS;
 export type Medal = {
   id:number; x:number; y:number; z:number; qx:number; qy:number; qz:number; qw:number;
   value:number; tower:number; exit:0|1|-1;
@@ -21,13 +23,11 @@ export class KoiTable {
   won=0;
   built=0;
   private lane=0;
+  private feedWait=.12;
   private volleyWait=0;
   private volleyIndex=0;
-  private fed=false;
-  private presses:Press[]=[];
-  private pressTime=0;
-  private nextRow=0;
-  // Credits transferred to the active press but not yet made into actors.
+  private loading:number[]=[];
+  private loadTick=0;
   building=0;
   private px:PhysXPusherWorld['imports'];
   private ram:number;
@@ -39,102 +39,86 @@ export class KoiTable {
     world.setMemory(memory);
     this.pose=new Float32Array(memory.buffer,0,7);
     const p=this.px=world.imports;
-    if(!p.px_init(-38))throw new Error('Cannot start the coin table');
+    world.useMedals(MEDAL);
+    if(!p.px_init(-150))throw new Error('Cannot start the coin table');
     const mid=WIDTH/2;
     p.px_box(mid,-.24,EDGE/2,mid,.24,EDGE/2,0,0);
     this.ram=p.px_box(mid,HEIGHT/2,STROKE/2,mid-.005,HEIGHT/2-.003,STROKE/2,0,1);
     // The rear stop clears the sliding block. Its side guides end at the open gutters.
     p.px_box(mid,HEIGHT+2,-.12,mid,1.99,.12,0,0);
     for(const x of [-.12,WIDTH+.12])p.px_box(x,1.5,1.54,.12,1.5,1.54,0,0);
-    for(let row=0;row<11;row++)for(let col=0;col<20;col++) {
-      const x=.54+col*1.004+(row%2)*.49,z=3.06+row*.884;
-      this.add(x,THICK*.5+.002,z);
-      if(row>=2 && row<=8 && col>0 && col<19)this.add(x+.016*Math.sin(row),1.5*THICK+.004,z);
-    }
-    for(const side of [-1,1])this.install(mid+side*5.9,6.7,6,9);
-    this.install(mid,8.48,5,6);
+    this.opening(mid-6.25,6.6,1,6,9);
+    this.opening(mid+6.25,6.6,2,6,9);
+    this.opening(mid,8.48,3,5,6);
+    // Oblique grain directions, clipped to the actual cabinet. The rear
+    // face cannot transmit a push down twenty identical parallel files.
+    let seed=217;
+    const draw=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    const fill=(angle:number,count:number,level:number)=>{
+      const seats:{x:number;z:number;order:number}[]=[];
+      for(let j=-13;j<=13;j++)for(let i=-16;i<=16;i++){
+        const u=(i+(j&1)*.5)*1.034,v=j*.9;
+        const x=mid+u*Math.cos(angle)-v*Math.sin(angle)+.018*draw();
+        const z=7.68+u*Math.sin(angle)+v*Math.cos(angle)+.018*draw();
+        if(x<.51 || x>WIDTH-.51 || z<3.54 || z>12.41-level*.42)continue;
+        if(level>=2 && this.disks.some(c=>c.tower && (c.x-x)**2+(c.z-z)**2<1.025**2))continue;
+        seats.push({x,z,order:draw()});
+      }
+      if(seats.length<count)throw Error(`Short bed: ${seats.length} < ${count}`);
+      seats.sort((a,b)=>a.order-b.order);
+      for(const {x,z} of seats.slice(0,count))this.add(x,(level+.5)*THICK+.002*(level+1),z);
+    };
+    fill(.247,168,0);fill(-.41,154,1);fill(.12,24,2);
   }
   private add(x:number,y:number,z:number,tower=0,value=1) {
     const id=this.px.px_coin(x,y,z,.5,THICK,.035);
     if(!id)throw new Error('Coin creation failed');
-    this.px.px_config(id,0,.76,1,1);
+    this.px.px_config(id,0,.05,.15,1);
     const a=id*1.19998,qy=Math.sin(a),qw=Math.cos(a);
     this.px.px_place(id,x,y,z,0,qy,0,qw);
     const c:Medal={id,x,y,z,qx:0,qy,qz:0,qw,value,tower,exit:0,age:0};
     this.disks.push(c);
     return c;
   }
-  // A mandrel fits in the hollow centre of each tower. The joints grip
-  // individual medals, not a visual stack. Removing the mandrel releases all
-  // its joints and the disks leave with their instantaneous rigid-body motion.
-  private install(x:number,z:number,sides:number,rows:number) {
-    const press={x,z,sides,rows,base:BED,id:this.presses.length+1,hub:0};
-    this.presses.push(press);
-    for(let i=0;i<rows;i++)this.course(press,i);
-  }
-  private course(p:Press,row:number) {
-    if(!row)p.hub=this.px.px_box(p.x,p.base+.1,p.z,.08,.06,.08,0,1);
-    const radius=.509/Math.sin(Math.PI/p.sides);
-    for(let i=0;i<p.sides;i++) {
-      const a=(2*i+row%2)*Math.PI/p.sides;
-      const value=row===p.rows-1 && i%2===0 ? (p.id%3===0?5:3):1;
-      const c=this.add(p.x+Math.sin(a)*radius,p.base+(row+.5)*THICK+.003+row*.001,
-        p.z+Math.cos(a)*radius,p.id,value);
-      if(!this.px.px_fixed_joint(p.hub,c.id))throw Error('Tower grip failed');
+  // Opening towers rest on the two loose layers. Each new ring is laid on
+  // the exposed floor or on its previous ring. All discs are ordinary actors.
+  private ring(x:number,z:number,id:number,sides:number,rows:number,row:number,base:number) {
+    const radius=.509/Math.sin(Math.PI/sides);
+    const y=base+(row+.5)*THICK+.007+row*.001;
+    for(let i=0;i<sides;i++) {
+      const a=(2*i+row%2+(base===0?1:0))*Math.PI/sides;
+      const value=row===rows-1 && i%2===0 ? (id%3===0?5:3):1;
+      this.add(x+Math.sin(a)*radius,y,z+Math.cos(a)*radius,id,value);
     }
   }
-  // Find the top of the moving stock under a new course. A tipped coin
-  // occupies up to a full diameter vertically; its centre alone is not safe.
-  private roof(p:Press) {
-    let y=BED;
-    for(const c of this.disks){
-      if(c.tower===p.id || (c.x-p.x)**2+(c.z-p.z)**2>1.91**2)continue;
-      const dot=Math.abs(1-2*(c.qx*c.qx+c.qz*c.qz));
-      y=Math.max(y,c.y+THICK*.5*dot+.5*Math.sqrt(Math.max(0,1-dot*dot))+.012);
-    }
-    return y;
+  private opening(x:number,z:number,id:number,sides:number,rows:number) {
+    for(let row=0;row<rows;row++)this.ring(x,z,id,sides,rows,row,2*THICK);
   }
-  private press(run:KoiRun) {
-    const p=this.presses[this.built%this.presses.length];
-    // A freshly built tower can end up above a high spot. Let the lift
-    // follow the stock back down instead of leaving it hanging in the air.
-    for(const seat of this.presses) {
-      if(seat.base<=BED || (this.building && seat===p))continue;
-      const level=Math.max(seat.base-.55*DT,this.roof(seat));
-      if(level>=seat.base-.0001)continue;
-      seat.base=level;
-      this.px.px_target(seat.hub,seat.x,level+.1,seat.z,0,0,0,1);
+  // The return stroke alone makes room. Reserve a clear footprint before
+  // starting; a blocked lane never consumes a tower credit.
+  private loadTowers(run:KoiRun) {
+    if(this.phase>=.46 && this.phase<.46+DT*HZ) {
+      const start=this.built%LANES.length;
+      for(let i=0;i<LANES.length && run.towers;i++) {
+        if(this.disks.length+this.building+TOWER_SIZE>CAPACITY-20)break;
+        const x=WIDTH/2+LANES[(start+i)%LANES.length];
+        if(this.disks.some(c=>(x-c.x)**2+(LOAD_Z-c.z)**2<1.91**2))continue;
+        this.loading.push(x);
+        this.building+=TOWER_SIZE;
+        run.towers--;
+      }
+      this.loadTick=0;
     }
-    if(!this.building) {
-      if(!run.towers || this.disks.length+TOWER_SIZE>CAPACITY-20)return;
-      run.towers--;this.building=TOWER_SIZE;
-      this.pressTime=0;this.nextRow=.76;
+    if(!this.loading.length || this.loadTick++%3)return;
+    const row=Math.floor((this.loadTick-1)/3);
+    for(const [i,x] of this.loading.entries()) {
+      this.ring(x,LOAD_Z,this.built+4+i,SIDES,ROWS,row,0);
+      this.building-=SIDES;
     }
-    this.pressTime+=DT;
-    if(this.pressTime<=.38) {
-      // Lift off the bed before rolling over the leading edge. A quick
-      // forward tilt lets inertia carry the crown farther than the foot.
-      const t=this.pressTime/.38,angle=.61*t*t;
-      // The outside lifts face their adjacent gutters. A short throw
-      // leaves a mound underneath the press and eventually jams the deck.
-      const side=Math.sign(p.x-WIDTH/2);
-      this.px.px_target(p.hub,p.x+side*.69*t*t,p.base+.1+.76*t,p.z+1.09*t*t,Math.sin(angle/2),0,0,Math.cos(angle/2));
-      return;
+    if(row===ROWS-1) {
+      this.built+=this.loading.length;
+      this.loading.length=0;
     }
-    if(this.building===TOWER_SIZE && p.hub) {
-      this.px.px_remove(p.hub);p.hub=0;
-      p.id=4+this.built;p.sides=SIDES;p.rows=ROWS;
-    }
-    if(this.pressTime<this.nextRow)return;
-    const roof=this.roof(p),row=ROWS-this.building/SIDES;
-    if(!row) {
-      if(roof>1.25)return;
-      p.base=roof;
-    } else if(roof>p.base+row*(THICK+.001))return;
-    this.course(p,row);
-    this.nextRow=this.pressTime+.11;
-    this.building-=SIDES;
-    if(!this.building)this.built++;
   }
   // Invert the cabinet projection at the throat, not at screen centre. The
   // body keeps its identity from the final space through impact to settlement.
@@ -150,7 +134,7 @@ export class KoiTable {
       c.word=m.text;c.origin=m;
       c.qx=Math.sin(.56);c.qw=Math.cos(.56);c.qy=0;
       this.px.px_place(c.id,x,y,z,c.qx,0,0,c.qw);
-      this.px.px_velocity(c.id,0,0,0,-1.45*Math.sqrt(19/y),.52,.1);
+      this.px.px_velocity(c.id,0,0,0,17+2*Math.sin(c.id),2.1,1.3*Math.cos(c.id));
       run.mints.shift();run.pending--;return;
     }
   }
@@ -171,7 +155,7 @@ export class KoiTable {
     if(this.volleyWait>0 || this.disks.length+this.building>=CAPACITY-8)return;
     const lane=this.volleyIndex%15;
     const offset=Math.ceil(lane/2)*(lane%2?1:-1);
-    const x=WIDTH/2+offset*1.08,y=2.46,z=3.68;
+    const x=WIDTH/2+offset*1.08,y=2.46,z=4.1;
     if(this.disks.some(c=>(x-c.x)**2+(y-c.y)**2+(z-c.z)**2<1.06))return;
     const koi=run.sprintKoi>0;
     const c=this.add(x,y,z,0,koi?25:1);
@@ -180,26 +164,28 @@ export class KoiTable {
     run.pending--;run.sprintFeed--;
     this.volleyWait=.066;this.volleyIndex++;
   }
-  // Loose credits wait for a free lane on the return stroke.
+  // Feed from a distributor above the common blade, never directly
+  // inside the moving stock. Backpressure retains unaccepted credits.
   private feed(run:KoiRun) {
-    if(this.fed || this.phase<.475 || this.phase>.5)return;
-    this.fed=true;
-    // Two staggered rows fit the open stroke. Stop before the reserved
-    // word slots even in a long sprint and never overdraw queued credit.
-    for(let i=0;i<40 && run.pending>run.mints.length+run.sprintFeed && this.disks.length+this.building<CAPACITY-8;i++) {
-      const x=.635+(this.lane++*7%20)*1.02,z=i<20?1.83:.74;
-      if(this.disks.some(c=>(x-c.x)**2+(z-c.z)**2<1.032 && c.y<1.4))continue;
+    if(run.pending<=run.mints.length+run.sprintFeed || this.disks.length+this.building>=CAPACITY-8)return;
+    this.feedWait-=DT;
+    if(this.feedWait>0)return;
+    for(let i=0;i<20;i++) {
+      const n=this.lane++,x=.635+(n*7%20)*1.02;
+      if(Math.abs(x-WIDTH/2)>5.8 || (this.building && Math.abs(x-WIDTH/2)>2.7))continue;
+      const z=1.48+.77*Math.sin(n*2.39),y=1.86+.16*Math.cos(n*3.1);
+      if(this.disks.some(c=>(x-c.x)**2+(z-c.z)**2+(y-c.y)**2<1.035))continue;
       const koi=run.marked>run.sprintKoi;
-      this.add(x,.29,z,0,koi?25:1);
+      const c=this.add(x,y,z,0,koi?25:1);
+      this.px.px_velocity(c.id,0,-.8,.65,1.8*Math.sin(n),.7,1.1*Math.cos(n));
       if(koi)run.marked--;
-      run.pending--;
+      run.pending--;this.feedWait=.036;return;
     }
   }
   private step(run:KoiRun) {
     const p=this.px,a=this.pose;
-    this.phase=(this.phase+DT*(.44+run.drive*.13+Math.min(.33,run.pending*.012)))%1;
-    if(this.phase<.4)this.fed=false;
-    this.press(run);
+    this.phase=(this.phase+DT*HZ)%1;
+    this.loadTowers(run);
     this.volley(run);
     this.feed(run);
     this.face=STROKE*.5*(1+Math.cos(this.phase*2*Math.PI));
