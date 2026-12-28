@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">KeyboardRage one-color favicon mask concept</title>
+  <desc id="desc">Simplified KR keycap mark suitable for favicon mask or monochrome embossing.</desc>
+  <rect width="256" height="256" rx="54" fill="#050407"/>
+  <path d="M39 65C46 42 67 30 97 30h62c30 0 51 12 58 35l25 83c8 27-8 55-35 64l-42 13c-22 7-52 7-74 0l-42-13c-27-9-43-37-35-64Z" fill="#f4ead7"/>
+  <path d="M60 72C66 58 80 51 99 51h58c19 0 33 7 39 21l20 64c6 18-4 38-22 44l-36 12c-18 6-42 6-60 0l-36-12c-18-6-28-26-22-44Z" fill="#050407"/>
+  <path d="M82 153V79M94 117l50-38M95 117l52 41" stroke="#f4ead7" stroke-width="16" stroke-linecap="square" stroke-linejoin="miter" fill="none"/>
+  <path d="M154 153V80h31c22 0 36 12 36 31s-14 31-37 31h-14M181 141l39 24" stroke="#f4ead7" stroke-width="14" stroke-linecap="square" stroke-linejoin="miter" fill="none" transform="translate(-22 0)"/>
+  <rect x="87" y="173" width="82" height="8" fill="#e31b3d"/>
+</svg>

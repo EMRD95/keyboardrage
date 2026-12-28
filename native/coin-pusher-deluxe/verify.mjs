@@ -1,0 +1,11 @@
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+const sha=b=>createHash('sha256').update(b).digest('hex');
+const report=JSON.parse(readFileSync(path.join(root,'public/native/pusher-deluxe.build.json'),'utf8'));
+if(report.variant!=='coin-pusher-deluxe'||report.unityOrDecompiledCode!==false||report.maxPhysicalItems!==500)throw Error('Invalid Overdrive provenance.');
+if(sha(readFileSync(path.join(root,report.source)))!==report.sourceSha256)throw Error('Overdrive C source changed: run npm run build:deluxe with Emscripten.');
+if(sha(readFileSync(path.join(root,'public/native/pusher-deluxe.wasm')))!==report.wasmSha256)throw Error('Overdrive WASM does not match build provenance.');
+console.log('Second cabinet original C source/WASM hashes verified');

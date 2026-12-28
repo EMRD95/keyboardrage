@@ -1,0 +1,12 @@
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+const sha=x=>createHash('sha256').update(x).digest('hex');
+const report=JSON.parse(readFileSync(path.join(root,'public/native/pusher-machine.build.json'),'utf8'));
+if(sha(readFileSync(path.join(root,report.source)))!==report.sourceSha256)throw Error('C cabinet source changed: run npm run build:native with Emscripten.');
+if(sha(readFileSync(path.join(root,'public/native/pusher-machine.wasm')))!==report.wasmSha256)throw Error('C cabinet WASM does not match build provenance.');
+if(report.unityOrDecompiledCode!==false)throw Error('Invalid cabinet provenance.');
+writeFileSync(path.join(root,'public/native/THIRD_PARTY_NOTICES.txt'),readFileSync(path.join(root,'docs/physx-vendor-notices.md')));
+console.log('Original C cabinet WASM/source hashes verified');

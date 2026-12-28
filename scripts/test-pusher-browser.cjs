@@ -1,0 +1,115 @@
+const{chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const os=require('node:os');
+(async()=>{
+ const base=process.env.KR_TEST_URL||'http://localhost:3000';assert.ok(['localhost','127.0.0.1'].includes(new URL(base).hostname));
+ const output=path.join(os.tmpdir(),'keyboardrage-pusher-qa');fs.mkdirSync(output,{recursive:true});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:!process.env.DISPLAY,args:['--no-sandbox','--ignore-gpu-blocklist']});
+ try{
+  const page=await browser.newPage({viewport:{width:1440,height:1000}});const errors=[],missing=[],ranked=[],dictionary=[];
+  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});page.on('response',r=>{if(r.url().startsWith(base)&&r.status()>=400)missing.push({url:r.url(),status:r.status()});});page.on('request',r=>{if(/\/game\/(start|finish)/.test(r.url()))ranked.push(r.url());if(/\/words\/[^/]+\/words.json/.test(r.url()))dictionary.push(new URL(r.url()).pathname);});
+  await page.route('**/game.js',async route=>{const response=await route.fetch();let body=await response.text();assert.ok(body.includes('const safeResume = () => {'));body=body.replace('const safeResume = () => {','window.__game=game;const safeResume = () => {');await route.fulfill({response,body});});
+  await page.route('**/pusher-machine.js',async route=>{const response=await route.fetch();const body=(await response.text()).replace('this.buildEnvironment();','window.__machine=this;window.__upperSeedBodies=this.physics.coins.filter(c=>c.body.position.y>.6).map(c=>c.body);this.buildEnvironment();');assert.ok(body.includes('window.__machine'));await route.fulfill({response,body});});
+  await page.addInitScript(()=>{if(localStorage.getItem('kr_qa_initialized'))return;localStorage.setItem('kr_qa_initialized','1');localStorage.setItem('theme','default');localStorage.setItem('language','french');localStorage.setItem('mode','rage');localStorage.setItem('WPM','40');localStorage.setItem('applyGrammar','false');localStorage.setItem('addNumbers','false');localStorage.removeItem('kr_pusher_v1');localStorage.setItem('kr_session',JSON.stringify({user:{displayName:'QA fixture'}}));});
+  await page.goto(base+'/?pusher=1',{waitUntil:'networkidle'});await page.bringToFront();
+  await page.waitForFunction(()=>window.__game?.words.length>0&&window.__machine&&document.querySelector('.coin-pusher-background canvas'));
+  assert.equal(await page.locator('#typing-input').count(),0,'no second typing interface');assert.equal(await page.locator('#settings-button').isVisible(),true);assert.equal(await page.evaluate(()=>window.__game.language),'english');assert.ok(dictionary.every(x=>x==='/words/english/words.json'));
+  const layout=await page.locator('.coin-pusher-background').boundingBox();assert.equal(layout.width,1440);assert.equal(layout.height,1000);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('language')),'french','experimental English must not overwrite classic preference');
+  await page.locator('#game').click({position:{x:500,y:450}});
+  await page.evaluate(()=>window.__game.words.forEach((w,i)=>w.y=-2000-i*80));
+  await page.waitForTimeout(12500);
+  assert.deepEqual(await page.evaluate(()=>window.__machine.stats()),{coins:72,collected:0,lost:0},'running the motor without typing must not dump coins or pay out');
+  assert.equal(await page.evaluate(()=>window.__upperSeedBodies.filter(b=>b.position.y>.6).length),30,'upper stock stays on its fixed deck at startup');
+  await page.evaluate(()=>{window.__acceptedFree=0;const m=window.__machine,drop=m.dropCoin.bind(m);m.dropCoin=free=>{const ok=drop(free);if(ok&&free)window.__acceptedFree++;return ok;};});
+  await page.evaluate(()=>{const e=window.__game.pusherEffects,complete=e.complete.bind(e);window.__celebrations=0;e.complete=w=>{window.__celebrations++;return complete(w);};const m=window.__machine,feedback=m.feedback.bind(m);window.__typedFeedback=[];m.feedback=event=>{if(['word','mint','silver','gold'].includes(event))window.__typedFeedback.push(event);return feedback(event);};});
+  assert.equal(await page.locator('.model-card').isVisible(),false,'no floating counter window');
+  assert.equal(await page.evaluate(()=>window.__machine.scene.getObjectByName('pusher-counters')?.isMesh),true,'counters are part of machine geometry');
+  const typeWord=async(tier,dirty=false)=>{
+   const text=await page.evaluate(tier=>{const g=window.__game,w=g.words[0],i=tier==='gold'?1500:tier==='silver'?400:10;w.baseText=g.pusherWords[i];w.text=g.applyGrammar(w.baseText);w.originalText=w.text;w.sourceIndex=i;w.pusherTier=tier;w.currentIndex=0;g.words.forEach((x,n)=>{x.y=n===0?170:-500-n*80;g.syncWordSprite(x);});g.updateWordTexture(w);return w.text;},tier);
+   const before=dirty?await page.evaluate(()=>[window.__celebrations,window.__typedFeedback.length]):null;
+   if(dirty)await page.keyboard.press('~');
+   await page.keyboard.type(text,{delay:5});
+   if(dirty)assert.deepEqual(await page.evaluate(()=>[window.__celebrations,window.__typedFeedback.length]),before,'dirty completion emits no +1, flash or reward animation');
+  };
+  await typeWord('common');
+  assert.ok(await page.evaluate(()=>{const e=window.__game.pusherEffects,p=e.sparks,g=p.geometry.getAttribute('glyph');return Array.from(g.array.slice(0,p.geometry.drawRange.count)).includes(1);}),'clean word produces visible +1 glyph in the shared batch');
+  await page.screenshot({path:path.join(output,'clean-plus-one-desktop.png')});
+  await typeWord('common');
+  assert.equal(await page.evaluate(()=>window.__game.pusher.snapshot().cleanProgress),2);
+  await typeWord('common');assert.equal(await page.evaluate(()=>window.__game.score),3);
+  assert.equal(await page.evaluate(()=>window.__game.pusher.snapshot().cleanProgress),0);
+  assert.equal(await page.evaluate(()=>window.__game.pusherPaid+window.__game.pusher.snapshot().totalSpent),1,'three normal words mint exactly one paid coin');
+  assert.match(await page.locator('.coin-pusher-background canvas').getAttribute('aria-label'),/Normal 0 of 3/);
+  assert.equal(await page.evaluate(()=>window.__machine.scene.getObjectByName('pusher-meter-flash-normal').visible),true,'normal threshold flashes its own meter');
+  for(let i=0;i<2;i++)await typeWord('silver');
+  await typeWord('silver',true);assert.equal(await page.evaluate(()=>window.__game.pusher.snapshot().silverProgress),2,'dirty silver does not erase or advance two acquired successes');
+  await typeWord('silver');assert.equal(await page.evaluate(()=>window.__game.pusher.snapshot().bonusCount),1);
+  assert.equal(await page.evaluate(()=>window.__machine.scene.getObjectByName('pusher-meter-flash-silver').visible),true,'silver threshold flash');
+  await page.waitForFunction(()=>window.__game.pusherFree===0);assert.equal(await page.evaluate(()=>window.__acceptedFree),12,'silver releases twelve real free coins');
+  for(let i=0;i<2;i++){await typeWord('gold');assert.equal(await page.evaluate(()=>window.__game.pusher.snapshot().bonusCount),1);}
+  assert.equal(await page.evaluate(()=>window.__game.pusher.snapshot().goldProgress),2);
+  await typeWord('gold',true);assert.equal(await page.evaluate(()=>window.__game.pusher.snapshot().goldProgress),2,'dirty gold keeps acquired progress');
+  await typeWord('gold');assert.equal(await page.evaluate(()=>window.__game.pusher.snapshot().bonusCount),2);
+  assert.equal(await page.evaluate(()=>window.__game.pusher.snapshot().goldProgress),0);
+  assert.equal(await page.evaluate(()=>window.__machine.scene.getObjectByName('pusher-meter-flash-gold').visible),true,'gold threshold flash');
+  assert.ok(await page.evaluate(()=>window.__game.pusherEffects.activeCount)>0,'full-word validation animation is live');
+  assert.match(await page.locator('.coin-pusher-background canvas').getAttribute('aria-label'),/GOLD CASCADE/);
+  await page.screenshot({path:path.join(output,'gold-cascade-desktop.png')});
+  await page.waitForFunction(()=>window.__game.pusherFree===0);assert.equal(await page.evaluate(()=>window.__acceptedFree),44,'gold adds thirty-two real free coins');
+  await typeWord('silver');assert.equal(await page.evaluate(()=>window.__game.pusher.snapshot().silverProgress),1);
+  await page.keyboard.press('~');assert.equal(await page.evaluate(()=>window.__game.pusher.snapshot().silverProgress),1,'unrelated typo preserves completed silver');
+  const current=await page.evaluate(()=>window.__game.words[0].text);await page.keyboard.type(current,{delay:5});
+  assert.equal(await page.evaluate(()=>window.__game.pusher.snapshot().words),13);
+  await page.evaluate(()=>{const g=window.__game;g.words.forEach((w,i)=>{w.y=170-i*80;g.syncWordSprite(w);});});
+  await page.screenshot({path:path.join(output,'existing-game-desktop.png')});
+  await page.locator('#settings-button').click();await page.waitForFunction(()=>window.__game.pause);const before=await page.evaluate(()=>window.__game.words[0].y);await page.waitForTimeout(250);assert.equal(await page.evaluate(()=>window.__game.words[0].y),before);
+  await page.locator('#settings-button').click();await page.waitForFunction(()=>!window.__game.pause);
+  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(350);const mobile=await page.locator('.coin-pusher-background').boundingBox();assert.equal(mobile.width,390);assert.equal(mobile.height,844);await page.screenshot({path:path.join(output,'existing-game-mobile.png')});
+  await page.setViewportSize({width:1440,height:1000});
+  await page.evaluate(()=>{const g=window.__game;g.words.forEach((w,i)=>{w.y=-1500-i*80;g.syncWordSprite(w);});});
+  const spent=await page.evaluate(()=>window.__game.pusher.snapshot().totalSpent);await page.waitForFunction(n=>window.__game.pusher.snapshot().totalSpent>n,spent,{timeout:8000});
+  await page.waitForFunction(()=>window.__upperSeedBodies.some(b=>b.position.y<.4&&b.position.z>1.3),null,{timeout:30000});
+  const upperTransfers=await page.evaluate(()=>window.__upperSeedBodies.filter(b=>b.position.y<.4&&b.position.z>1.3).length);
+  // Controlled pressure fixture, not an assertion about random payout frequency.
+  // Real contacts + original collection callback still drive the wallet through RAF.
+  await page.evaluate(()=>{const g=window.__game,p=window.__machine.physics;g.pauseGame();g.pusherFree=0;g.pusherPaid=0;for(const c of p.coins)p.world.removeBody(c.body);p.coins.length=0;p.elapsed=0;p.accumulator=0;p.pusher.position.z=-1.75;p.pusher.velocity.setZero();for(let i=0;i<4;i++)p.spawn(0,.04,1.71+i*.47);for(let i=0;i<240;i++)p.update(1/60);p.spawn(0,.04,1.24);g.resumeGame();});
+  const physical=await page.evaluate(()=>window.__game.pusher.snapshot());
+  await page.waitForFunction(n=>window.__game.pusher.snapshot().totalCollected>n,physical.totalCollected,{timeout:15000});
+  assert.equal(await page.evaluate(()=>window.__game.activeGameSession),null);assert.ok(await page.evaluate(()=>window.__game.pusher.snapshot().wallet>=0));
+  // Switch through the original settings menu, not a second theme picker.
+  await page.evaluate(()=>{localStorage.removeItem('kr_session');localStorage.setItem('language','english');});
+  await page.locator('#settings-button').click();const group=page.locator('.control-group').filter({has:page.locator('#theme')});await group.locator('.kr-trigger').click();const label=await page.locator('#theme option[value=default]').textContent();await page.locator('.kr-menu:visible .kr-option').filter({hasText:label}).click();
+  await page.locator('#settings-button').click();await page.waitForFunction(()=>window.__game.theme==='default'&&window.__game.words.length>0&&!window.__game.pause);assert.equal(await page.locator('.coin-pusher-background').isVisible(),false);
+  const score=await page.evaluate(()=>window.__game.score);const text=await page.evaluate(()=>window.__game.words[0].text);await page.keyboard.type(text,{delay:4});assert.equal(await page.evaluate(()=>window.__game.score),score+1);
+  // Real startup restores all three ready progress values, not only wallet data.
+  await page.evaluate(()=>{localStorage.setItem('kr_pusher_v1',JSON.stringify({...window.__game.pusher.serialize(),cleanProgress:4,silverProgress:2,goldProgress:2}));});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto(base+'/?pusher=1',{waitUntil:'networkidle'});await page.bringToFront();
+  await page.waitForFunction(()=>window.__game?.words.length>0&&window.__machine);
+  const restored=await page.evaluate(()=>window.__game.pusher.snapshot());
+  assert.equal(restored.cleanProgress,2);assert.equal(restored.silverProgress,2);assert.equal(restored.goldProgress,2);
+  assert.match(await page.locator('.coin-pusher-background canvas').getAttribute('aria-label'),/Gold 2 of 3/);
+  await page.locator('#game').click({position:{x:500,y:450}});
+  await typeWord('gold');
+  assert.equal(await page.evaluate(()=>window.__game.pusher.snapshot().goldProgress),0,'restored third gold triggers normally');
+  assert.equal(await page.evaluate(()=>window.__game.pusherEffects.activeCount),0,'reduced motion suppresses word animation');
+  assert.equal(await page.evaluate(()=>window.__machine.sparkMesh.count),0,'reduced motion suppresses cabinet particles');
+  await page.locator('#settings-button').click();
+  const wpmGroup=page.locator('.control-group').filter({has:page.locator('#wpm')});await wpmGroup.locator('.kr-trigger').click();
+  await page.locator('.kr-menu:visible .kr-option').filter({hasText:/^60$/}).click();
+  await page.locator('#settings-button').click();
+  await page.waitForFunction(()=>window.__game.WPM===60&&!window.__game.pause&&window.__game.words.length>0);
+  const reset=await page.evaluate(()=>window.__game.pusher.snapshot());
+  assert.equal(reset.cleanProgress,0);assert.equal(reset.silverProgress,0);assert.equal(reset.goldProgress,0);
+  // A miss preserves acquired rare progress, but does not dirty the next word.
+  await typeWord('silver');
+  await page.keyboard.press('~');
+  await page.evaluate(()=>{const g=window.__game;window.__missedWord=g.words[0];g.words.forEach((w,i)=>{w.y=i===0?1e6:-500-i*80;});});
+  await page.waitForFunction(()=>window.__game.words[0]!==window.__missedWord);
+  assert.equal(await page.evaluate(()=>window.__game.activeWordTypos),0);
+  await typeWord('silver');
+  const nextClean=await page.evaluate(()=>window.__game.pusher.snapshot());
+  assert.equal(nextClean.cleanProgress,0);assert.equal(nextClean.silverProgress,2,'miss preserves first silver; clean next silver advances to two');
+  assert.deepEqual(errors,[]);assert.deepEqual(missing,[]);assert.deepEqual(ranked,[]);
+  console.log(JSON.stringify({existingGame:true,englishOnly:true,startupStable:true,controlledFrontPressure:true,upperTransfers,physical,errors,missing,ranked,output},null,2));
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exit(1);});

@@ -85,6 +85,7 @@ class FakeElement {
     this.title = '';
     this.scrollHeight = 0;
     this._innerHTML = '';
+    this.attributes = new Map();
   }
 
   get innerHTML() {
@@ -121,7 +122,12 @@ class FakeElement {
     }
   }
 
+  setAttribute(name, value) { this.attributes.set(name, String(value)); }
+
+  getAttribute(name) { return this.attributes.get(name) ?? null; }
+
   removeAttribute(name) {
+    this.attributes.delete(name);
     delete this[name];
   }
 
@@ -132,7 +138,7 @@ class FakeElement {
 
 test('custom dropdown resumes after selecting a WPM option', () => {
   const { makeCustomDropdown } = loadMakeCustomDropdown();
-  const select = new FakeElement('select');
+  const select = new FakeElement('select'); select.id = 'wpm';
   const parent = new FakeElement('div');
   parent.appendChild(select);
 
@@ -149,6 +155,8 @@ test('custom dropdown resumes after selecting a WPM option', () => {
     () => calls.push('close'),
   );
 
+  assert.equal(dropdown.menu.getAttribute('data-select-id'), 'wpm');
+  assert.equal(dropdown.menu.children[1].getAttribute('data-value'), '60');
   assert.deepEqual(calls, [], 'initial silent selection must not pause/resume or restart');
 
   dropdown.trigger.click();

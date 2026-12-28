@@ -1,0 +1,16 @@
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+const dir=path.dirname(fileURLToPath(import.meta.url)),root=path.resolve(dir,'../..');
+const compiler=process.env.EMCC||'emcc',version=spawnSync(compiler,['--version'],{encoding:'utf8'});
+if(version.status!==0)throw Error('Activate Emscripten or set EMCC to its executable before building Overdrive.');
+const source=path.join(dir,'machine.c'),output=path.join(root,'public/native/pusher-deluxe.wasm');mkdirSync(path.dirname(output),{recursive:true});
+const args=[source,'-O2','-std=c11','--no-entry','-sSTANDALONE_WASM=1','-sINITIAL_MEMORY=2097152','-sSTACK_SIZE=65536','-sERROR_ON_UNDEFINED_SYMBOLS=1','-o',output];
+const result=spawnSync(compiler,args,{stdio:'inherit'});if(result.status!==0)process.exit(result.status||1);
+const bytes=readFileSync(output),module=new WebAssembly.Module(bytes),imports=WebAssembly.Module.imports(module);
+if(imports.some(i=>i.module!=='physics'))throw Error('Unexpected Overdrive import module: '+JSON.stringify(imports));
+const sha=b=>createHash('sha256').update(b).digest('hex');
+const report={source:'native/coin-pusher-deluxe/machine.c',sourceSha256:sha(readFileSync(source)),wasmSha256:sha(bytes),wasmBytes:bytes.length,compiler:version.stdout.split('\n')[0],imports,exports:WebAssembly.Module.exports(module),originalCode:true,unityOrDecompiledCode:false,variant:'coin-pusher-deluxe',maxPhysicalItems:500};
+writeFileSync(path.join(root,'public/native/pusher-deluxe.build.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({variant:report.variant,bytes:bytes.length,imports:imports.length,wasmSha256:report.wasmSha256},null,2));

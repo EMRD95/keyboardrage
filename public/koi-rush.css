@@ -1,0 +1,106 @@
+#koi-rules, #koi-pace, #koi-result, .koi-hint { display:none }
+body[data-theme="koi-rush"] .koi-hint {display:inline}
+body[data-theme="koi-rush"] :is(.default-hint,#wpm-container,.session-pills),
+body[data-theme="koi-rush"] #settings-menu .control-group:has(:is(#mode,#semantic-search)) {display:none!important}
+body[data-theme="koi-rush"] {
+  --accent:#ffcf74;
+  --accent-2:#65ebdf;
+  --stage-glow:#ffae3230;
+  background:#03141d;
+}
+body[data-theme="koi-rush"] :is(#overlay,.stage-grid,.stage-vignette,.panel-heading,.brand-mark),
+body[data-theme="koi-rush"] .game-stage::after {display:none!important}
+body[data-theme="koi-rush"] .game-footer {
+  left:2.5vw;bottom:auto;top:calc(clamp(12px,2.85svh,32px) + clamp(38px,4.7vw,80px));
+  max-width:25vw;align-items:flex-start;display:flex;flex-direction:column
+}
+body[data-theme="koi-rush"] .hint-card {
+  white-space:normal;line-height:1.55;border-radius:12px;max-width:16vw;padding:8px 12px
+}
+body[data-theme="koi-rush"] :is(.hint-card,.score-card,.pill) {
+  background:#04151ed4;color:#fff4d8;border-color:#ffc6744a;backdrop-filter:none
+}
+body[data-theme="koi-rush"] .topbar {
+  top:clamp(12px,2.85svh,32px);left:clamp(16px,2.5vw,46px);display:block
+}
+body[data-theme="koi-rush"] .brand-block {
+  display:block;width:clamp(120px,17vw,310px);aspect-ratio:720/168;
+  background:url('/koi/title.webp') left center / contain no-repeat;
+  filter:drop-shadow(0 3px 4px #000b)
+}
+body[data-theme="koi-rush"] .control-panel {
+  top:clamp(12px,2.8svh,32px);right:clamp(12px,2.65vw,44px);left:auto;bottom:auto;
+  background:none;box-shadow:none;border:0;backdrop-filter:none;padding:0;
+  display:flex;flex-direction:row;align-items:center;width:auto;gap:10px
+}
+body[data-theme="koi-rush"] :is(#settings-button,.koi-sound) {
+  display:flex;align-items:center;justify-content:center;flex-direction:row;
+  border:1px solid #f6d89485;border-radius:22px;height:40px;padding:0 12px;gap:5px;
+  background:#03151ce6;color:#ffdf9a;box-shadow:0 3px 12px #0003
+}
+body[data-theme="koi-rush"] #settings-button {width:40px!important;padding:0!important;font-size:0!important;min-width:0}
+body[data-theme="koi-rush"] #settings-button::after {
+  content:'';width:21px;height:21px;
+  background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23ffe0a2' stroke-width='1.8' fill='none'%3E%3Cpath d='M3 6h7m4 0h7M3 12h1m4 0h13M3 18h11m4 0h3'/%3E%3Ccircle cx='12' cy='6' r='2'/%3E%3Ccircle cx='6' cy='12' r='2'/%3E%3Ccircle cx='16' cy='18' r='2'/%3E%3C/svg%3E")
+}
+body[data-theme="koi-rush"] :is(#settings-button,.koi-sound):hover {border-color:#ffe698;background:#14343a}
+body[data-theme="koi-rush"] #settings-menu {
+  top:calc(100% + 12px);bottom:auto;left:auto;right:0;width:min(354px,calc(100vw - 30px));
+  max-height:calc(100svh - 92px);overflow-y:auto;border:1px solid #d5ab5966;border-radius:12px;
+  background:#041b24fa;padding:18px;gap:15px;box-shadow:0 15px 40px #000a
+}
+body[data-theme="koi-rush"] .kr-menu {background:#061f27;border-color:#ffc85e77}
+body[data-theme="koi-rush"] #koi-rules {display:flex;line-height:1.55;color:#f2e8cc}
+body[data-theme="koi-rush"] #koi-rules label {color:var(--accent)}
+body[data-theme="koi-rush"] #GamePaused {top:42%;background:#03161af5;border-color:#ffe190;color:#ffe190;font-size:1rem}
+@media (max-width:640px) {
+  body[data-theme="koi-rush"] .brand-block {width:32vw}
+  body[data-theme="koi-rush"] .control-panel {gap:5px}
+  body[data-theme="koi-rush"] :is(#settings-button,.koi-sound) {height:34px;padding:0 6px}
+  body[data-theme="koi-rush"] #settings-button {width:34px!important}
+}
+@media(max-width:900px),(max-aspect-ratio: 1/1){
+  body[data-theme="koi-rush"] .session-pills {top:62px;right:12px;max-width:42vw}
+  body[data-theme="koi-rush"] .game-footer {top:62px;left:15px}
+  body[data-theme="koi-rush"] .hint-card,body[data-theme="koi-rush"] .session-pills .pill:not(:last-child) {display:none}
+  body[data-theme="koi-rush"] .score-card,body[data-theme="koi-rush"] .pill {font-size:10px;padding:4px 8px}
+}
+
+
+body:not([data-theme="koi-rush"]) #koi-sound,
+#koi-sound[aria-pressed="false"] .loud,#koi-sound[aria-pressed="true"] .muted {display:none}
+body[data-theme="koi-rush"] #koi-sound {padding:0;width:40px}
+body[data-theme="koi-rush"] #koi-sound[aria-pressed="true"] {background:#624519;border-color:#ffc674}
+@media (max-width:640px) {
+  body[data-theme="koi-rush"] #koi-sound {width:34px}
+}
+body[data-theme="koi-rush"] #koi-rules :is(b,th) {color:#ffd988}
+body[data-theme="koi-rush"] #koi-rules table {text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
+body[data-theme="koi-rush"] #koi-rules td {background:#12333b;padding:2px}
+body[data-theme="koi-rush"] #koi-pace {
+  display:flex;align-items:center;color:#ffdb91;pointer-events:none;
+  font-variant-numeric:tabular-nums;font-weight:700;font-size:11px;letter-spacing:1px
+}
+.koi-rate {display:flex;align-items:baseline;gap:6px;margin-right:5px;text-shadow:0 2px 6px #000}
+body[data-theme="koi-rush"] #koi-result {
+  position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+  clip:rect(0,0,0,0);white-space:nowrap;border:0
+}
+#koi-wpm {font-size:30px;color:#fff4d8;line-height:1;letter-spacing:-.7px}
+@media (max-aspect-ratio: 11/10), (max-width:760px) {
+  body[data-theme="koi-rush"] :is(.topbar,.control-panel) {top:12px}
+  body[data-theme="koi-rush"] .game-footer {top:54px;left:12px}
+  body[data-theme="koi-rush"] .score-card {font-size:10px;padding:4px 7px}
+  body[data-theme="koi-rush"] .hint-card {display:none}
+  #koi-wpm {font-size:23px}
+  .koi-rate {gap:3px;font-size:10px}
+}
+@media(max-height:670px) {
+  body[data-theme="koi-rush"] .hint-card {display:none}
+}
+
+@media(max-height:670px) and (max-width:760px){
+  body[data-theme="koi-rush"] :is(.game-footer,.brand-block) {display:none}
+  body[data-theme="koi-rush"] .control-panel {top:8px;left:8px;right:8px;justify-content:flex-end}
+}
+

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="768" viewBox="0 0 768 768" role="img" aria-labelledby="title desc">
+  <title id="title">KeyboardRage score seal badge concept</title>
+  <desc id="desc">Traditional wax-seal inspired badge for achievements, with modern key switch and falling word motif.</desc>
+  <defs>
+    <radialGradient id="wax" cx="42%" cy="33%" r="64%">
+      <stop offset="0" stop-color="#ff415d"/>
+      <stop offset="0.35" stop-color="#e31b3d"/>
+      <stop offset="1" stop-color="#710d1c"/>
+    </radialGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4ead7"/>
+      <stop offset="1" stop-color="#b88746"/>
+    </linearGradient>
+    <filter id="sealDrop" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="28" stdDeviation="22" flood-color="#000" flood-opacity="0.58"/>
+    </filter>
+  </defs>
+  <rect width="768" height="768" fill="#050407"/>
+  <g filter="url(#sealDrop)">
+    <path d="M384 84c45 0 75 37 112 48 39 12 88-1 119 29 31 30 17 80 31 119 13 37 54 64 54 104s-41 67-54 104c-14 39 0 89-31 119-31 30-80 17-119 29-37 11-67 48-112 48s-75-37-112-48c-39-12-88 1-119-29-31-30-17-80-31-119-13-37-54-64-54-104s41-67 54-104c14-39 0-89 31-119 31-30 80-17 119-29 37-11 67-48 112-48Z" fill="url(#wax)"/>
+    <circle cx="384" cy="384" r="236" fill="none" stroke="#f4ead7" stroke-opacity="0.20" stroke-width="5"/>
+    <circle cx="384" cy="384" r="198" fill="rgba(5,4,7,.27)" stroke="#f4ead7" stroke-opacity="0.16" stroke-width="3"/>
+    <path d="M240 304C252 271 283 253 328 253h112c45 0 76 18 88 51l36 103c13 37-7 77-44 90l-80 27c-33 11-79 11-112 0l-80-27c-37-13-57-53-44-90Z" fill="#08070a" stroke="url(#metal)" stroke-width="5"/>
+    <path d="M286 438V319M306 380l80-60M307 381l86 71" stroke="#f4ead7" stroke-width="24" stroke-linecap="square" stroke-linejoin="miter" fill="none"/>
+    <path d="M414 438V320h52c36 0 58 19 58 50s-22 50-60 50h-26M457 420l70 46" stroke="#f4ead7" stroke-width="22" stroke-linecap="square" stroke-linejoin="miter" fill="none"/>
+    <rect x="302" y="464" width="165" height="12" rx="4" fill="#e31b3d"/>
+    <text x="384" y="178" text-anchor="middle" fill="#f4ead7" font-family="Inter, system-ui, sans-serif" font-size="28" font-weight="800" letter-spacing="8">KEYBOARDRAGE</text>
+    <text x="384" y="613" text-anchor="middle" fill="#f4ead7" font-family="Georgia, 'Times New Roman', serif" font-size="58" font-weight="700">Clean Run</text>
+    <text x="384" y="651" text-anchor="middle" fill="#c9b995" font-family="Inter, system-ui, sans-serif" font-size="22" font-weight="750" letter-spacing="6">0 MISSES</text>
+  </g>
+</svg>

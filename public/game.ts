@@ -1,4 +1,11 @@
 import * as THREE from 'three';
+import { KoiRun, KoiWords, crossingMs, wordPose, paintWord, streamStep } from './koi-engine.js';
+import { ArcadeEngine } from './arcade-engine.js';
+import { PusherEngine, DELUXE_PUSHER_POLICY, type Tier } from './pusher-engine.js';
+import { PusherWordEffects } from './pusher-word-effects.js';
+import type { ArcadeWord } from './arcade-engine.js';
+import { ArcadeUI } from './arcade-ui.js';
+import { arcadeWordX } from './arcade-layout.js';
 import { FRACTAL_VERTEX_SHADER } from './themes/shader-core.js';
 import { THEME_OPTIONS, THREE_BACKGROUND_THEMES, VIDEO_THEMES, isThreeBackgroundTheme, THREE_THEME_BY_ID } from './themes/registry.js';
 import { shouldIgnoreDeadAccentKey, typedKeyPrefixLength } from './typing-input.js';
@@ -24,9 +31,11 @@ interface Word {
   height?: number;
   _canvas?: HTMLCanvasElement;
   _ctx?: CanvasRenderingContext2D;
+  arcade?: ArcadeWord;
+  pusherTier?: Tier;
 }
 
-type GameMode = 'rage' | 'precision' | 'fast';
+type GameMode = 'rage' | 'precision' | 'fast' | 'arcade';
 
 type WordListEntry = {
   text: string;
@@ -165,8 +174,37 @@ class Game {
   private averageCharLength: number;
   private lastTimestamp: number;
   private animationFrame: number | null = null;
+  private initialized = false;
   private _boundAnimate: (ts: number) => void; // pre-bound rAF callback — avoids per-frame .bind() allocation
-  private mode: GameMode = (localStorage.getItem('mode') as GameMode) || 'rage';
+  private mode: GameMode = new URLSearchParams(window.location.search).get('arcade') === '1'
+    ? 'arcade' : (['rage', 'precision', 'fast'].includes(localStorage.getItem('mode') || '')
+      ? localStorage.getItem('mode') as GameMode : 'rage');
+  private readonly arcade = new ArcadeEngine();
+  private readonly koi = new KoiRun();
+  private modeBeforeKoi?: GameMode;
+  private koiWords!: KoiWords;
+  private readonly pusher = new PusherEngine(Math.random, (() => { try { return JSON.parse(localStorage.getItem('kr_pusher_v1') || 'null'); } catch { return null; } })());
+  private readonly pusherDeluxe = new PusherEngine(Math.random, (() => { try { return JSON.parse(localStorage.getItem('kr_pusher_deluxe_v1') || 'null'); } catch { return null; } })(), Date.now(), DELUXE_PUSHER_POLICY);
+  private pusherWordEvents: { tier: number; clean: boolean; chars: number }[] = [];
+  private pusherProfiles = new Map<string, { paid: number; free: number; claw: number; spin: number; tilt: boolean; clutch: boolean; events: { tier: number; clean: boolean; chars: number }[] }>();
+  private pusherWords: string[] = [];
+  private pusherFree = 0;
+  private pusherPaid = 0;
+  private pusherTiltPending = false;
+  private pusherSkillStopPending = false;
+  // Session-local credits, like the physical board. Never persist accepted
+  // native work: replaying it on reload could duplicate physical payouts.
+  private pusherClaw = 0;
+  private pusherSpin = 0;
+  private pusherDropClock = 0;
+  private pusherBurstClock = 0;
+  private pusherWordPulse = 0;
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private pusherEffects: PusherWordEffects;
+  private pusherDailyCheck = 0;
+  private pusherHud = '';
+
+  private arcadeUI: ArcadeUI;
   private settingsButton: HTMLElement;
   private settingsMenu: HTMLElement;
   private typos: number;
@@ -190,7 +228,8 @@ class Game {
   private semanticActiveDiv!: HTMLElement;
   private semanticDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private theme: string = (() => {
-    const savedTheme = localStorage.getItem('theme');
+    const pusherQuery = new URLSearchParams(window.location.search).get('pusher');
+    const savedTheme = pusherQuery === '3' ? 'koi-rush' : pusherQuery === '2' ? 'coin-pusher-deluxe' : pusherQuery === '1' ? 'coin-pusher' : localStorage.getItem('theme');
     return savedTheme && (THEME_OPTIONS.some(t => t.id === savedTheme) || savedTheme === 'custom-youtube') ? savedTheme : DEFAULT_THEME;
   })();
   private frequencyLimit: number = (() => {
@@ -201,6 +240,8 @@ class Game {
   private themeSelector: HTMLSelectElement;
   private themeLoader: HTMLElement | null = null;
   private themeLoaderText: HTMLElement | null = null;
+  private themeLoadSequence = 0;
+  private failedThemeInstance: ThreeThemeRuntime | null = null;
   private startSequence = 0;
   private telemetry: TypingTelemetry = this.createTelemetry();
   private activeWordStartedAt = 0;
@@ -211,6 +252,7 @@ class Game {
   private constructor(container: HTMLElement, playerName: string, WPM: number = 60, language: string = DEFAULT_LANGUAGE) {
     this.container = container;
     this.scene = new THREE.Scene();
+    this.pusherEffects = new PusherWordEffects(this.scene);
     this.camera = new THREE.OrthographicCamera(0, LOGICAL_WIDTH, LOGICAL_HEIGHT, 0, -1000, 1000);
     this.camera.position.z = 10;
     this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
@@ -231,7 +273,7 @@ class Game {
     this.words = [];
     this.wordList = [];
     this.score = 0;
-    this.language = localStorage.getItem('language') || language;
+    this.language = this.theme === 'coin-pusher' ? 'english' : this.theme === 'coin-pusher-deluxe' ? (localStorage.getItem('kr_pusher_deluxe_language') === 'french' ? 'french' : 'english') : this.theme === 'koi-rush' ? (localStorage.getItem('kr_koi_language') || 'english') : (localStorage.getItem('language') || language);
     this.originalWPM = this.WPM;
     this.playerName = localStorage.getItem('playerName') || playerName;
     this.pause = false;
@@ -243,6 +285,25 @@ class Game {
     this.lastTimestamp = performance.now();
     this.settingsButton = document.getElementById('settings-button')!;
     this.settingsMenu = document.getElementById('settings-menu')!;
+    this.arcadeUI = new ArcadeUI({
+      onReplay: () => {
+        this.settingsMenu.style.display = 'none';
+        this.restart(this.WPM);
+        this.resumeGame();
+        this.container.focus({ preventScroll: true });
+      },
+      onExit: () => {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('arcade');
+        window.location.assign(url.pathname + url.search + url.hash);
+      },
+      onPause: () => this.pauseGame(),
+      onResume: () => this.resumeIfSettingsClosed(),
+    });
+    this.arcadeUI.setActive(this.mode === 'arcade' && this.theme !== 'koi-rush' && (this.theme !== 'coin-pusher' && this.theme !== 'coin-pusher-deluxe'));
+    document.addEventListener('visibilitychange', () => {
+      if ((this.mode === 'arcade' || this.theme === 'koi-rush' || (this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe')) && document.hidden) this.pauseGame();
+    });
     this.settingsButton.addEventListener('click', this.toggleSettingsMenu.bind(this));
     document.addEventListener('click', this.closeSettingsMenuIfClickedOutside.bind(this));
     this.typos = 0;
@@ -258,6 +319,8 @@ class Game {
     this.themeSelector = document.getElementById('theme') as HTMLSelectElement;
     this.themeLoader = document.getElementById('theme-loader');
     this.themeLoaderText = document.getElementById('theme-loader-text');
+    document.getElementById('theme-retry')?.addEventListener('click', () => this.retryTheme());
+    this.setupPusherControls();
     this.populateThemeSelector();
     this.themeSelector.value = this.theme;
     if (!this.themeSelector.value) {
@@ -276,6 +339,7 @@ class Game {
     this.updateHud();
     this.initSemanticSearch();
     this._boundAnimate = this.animate.bind(this);
+    this.initialized=true;
   }
 
   static async create(container: HTMLElement, playerName: string = 'Player', WPM: number = 60, language: string = DEFAULT_LANGUAGE) {
@@ -366,7 +430,9 @@ class Game {
           scene: this.scene,
           renderer: this.renderer,
           logicalWidth: LOGICAL_WIDTH,
-          logicalHeight: LOGICAL_HEIGHT
+          koi: this.koi,
+          logicalHeight: LOGICAL_HEIGHT,
+          onCoinsCollected: count => { if(this.theme === themeId && (themeId === 'coin-pusher' || themeId === 'coin-pusher-deluxe')){(themeId === 'coin-pusher-deluxe' ? this.pusherDeluxe : this.pusher).collectCoins(count);this.persistPusher();this.updateHud();} }
         })
       : this.createShaderThemeBackground(definition);
     this.threeThemeInstances.set(themeId, instance);
@@ -480,6 +546,8 @@ class Game {
   }
 
   private async waitForThemeBeforeWords(sequence: number, message?: string) {
+    const theme = this.theme;
+    const loadSequence = this.themeLoadSequence;
     const instance = this.threeThemeInstances.get(this.theme);
     if (!instance?.ready) {
       this.hideThemeLoader();
@@ -488,8 +556,12 @@ class Game {
     this.showThemeLoader(message);
     try {
       await this.themeReady();
+    } catch {
+      if (sequence === this.startSequence && loadSequence === this.themeLoadSequence && this.theme === theme && this.threeThemeInstances.get(theme) === instance) {
+        this.reportThemeLoadError(instance);
+      }
     } finally {
-      if (sequence === this.startSequence) {
+      if (sequence === this.startSequence && loadSequence === this.themeLoadSequence && this.theme === theme && this.threeThemeInstances.get(theme) === instance) {
         this.hideThemeLoader();
       }
     }
@@ -553,7 +625,9 @@ class Game {
 
   private async startGameSession() {
     this.activeGameSession = null;
-    if (!this.hasStoredAuthSession()) return;
+    if ((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe') || this.theme === 'koi-rush' || this.mode === 'arcade' || !this.hasStoredAuthSession()) return;
+    const requestedMode = this.mode;
+    const sequence = this.startSequence;
 
     try {
       const response = await fetch('/game/start', {
@@ -569,6 +643,7 @@ class Game {
           clientMeta: this.telemetry.clientMeta,
         }),
       });
+      if (this.mode !== requestedMode || this.startSequence !== sequence) return;
       if (response.status === 401) {
         localStorage.removeItem('kr_session');
       }
@@ -577,6 +652,7 @@ class Game {
         return;
       }
       const data = await response.json() as ActiveGameSession;
+      if (this.mode !== requestedMode || this.startSequence !== sequence) return;
       if (data.sessionId && data.finishToken) {
         this.activeGameSession = data;
       }
@@ -592,6 +668,11 @@ class Game {
     this.activeWordStartedAt = 0;
     this.activeWordKeystrokes = 0;
     this.activeWordTypos = 0;
+    this.arcade.reset();
+    this.arcadeUI.reset();
+    this.arcadeUI.setActive(this.mode === 'arcade' && this.theme !== 'koi-rush' && (this.theme !== 'coin-pusher' && this.theme !== 'coin-pusher-deluxe'));
+    this.score = 0;
+    this.updateHud();
     await this.startGameSession();
   }
 
@@ -645,6 +726,13 @@ class Game {
   }
 
   private updateHud() {
+    if ((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe')) {
+      const s = (this.theme === 'coin-pusher-deluxe' ? this.pusherDeluxe : this.pusher).snapshot();
+      const counters = { wallet: s.wallet, cleanProgress: s.cleanProgress, silverProgress: s.silverProgress, goldProgress: s.goldProgress, queuedDrops: this.pusherFree + this.pusherPaid, totalCollected: s.totalCollected };
+      const key = JSON.stringify(counters);
+      if (key !== this.pusherHud) { this.threeThemeInstances.get(this.theme)?.setCounters?.(counters); this.pusherHud = key; }
+    } else this.pusherHud = '';
+
     const currentScoreElement = document.getElementById('current-score');
     if (currentScoreElement && this._hudScore !== this.score) {
       currentScoreElement.textContent = `${this.score}`;
@@ -688,6 +776,7 @@ class Game {
   }
 
   private formatMode(mode: GameMode) {
+    if (mode === 'arcade') return 'Arcade · Test (local)';
     return mode.charAt(0).toUpperCase() + mode.slice(1);
   }
 
@@ -729,10 +818,62 @@ class Game {
     }
   }
 
+  private clearThemeLoadError() {
+    this.failedThemeInstance = null;
+    const error = document.getElementById('theme-load-error');
+    if (error) error.hidden = true;
+    const text = document.getElementById('theme-load-error-text');
+    if (text) text.textContent = '';
+  }
+
+  private reportThemeLoadError(instance: ThreeThemeRuntime) {
+    this.failedThemeInstance = instance;
+    const text = document.getElementById('theme-load-error-text');
+    if (text) text.textContent = 'Unable to load this theme. Retry to load the machine; unaccepted rewards are retained for this open game.';
+    const error = document.getElementById('theme-load-error');
+    if (error) error.hidden = false;
+  }
+
+  private retryTheme() {
+    const instance = this.failedThemeInstance;
+    if (!instance || this.threeThemeInstances.get(this.theme) !== instance || this.themeSelector.value !== this.theme) return;
+    this.themeLoadSequence++;
+    instance.dispose?.();
+    this.threeThemeInstances.delete(this.theme);
+    this.pusherHud = '';
+    this.changeTheme();
+  }
+
   changeTheme() {
+    const loadSequence = ++this.themeLoadSequence;
+    this.clearThemeLoadError();
+    const previousTheme=this.theme;
     this.theme = this.themeSelector.value || DEFAULT_THEME;
+    const switchingPusher = previousTheme !== this.theme && (previousTheme === 'koi-rush' || this.theme === 'koi-rush' || previousTheme === 'coin-pusher' || previousTheme === 'coin-pusher-deluxe' || this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe');
+    if (previousTheme === 'koi-rush' && this.theme !== 'koi-rush') {
+      this.mode = this.modeBeforeKoi ?? 'rage';
+      this.modeBeforeKoi = undefined;
+    }
+    this.switchPusherProfile(previousTheme, this.theme);
+    if((this.theme==='coin-pusher' || this.theme==='coin-pusher-deluxe')){this.language=this.theme === 'coin-pusher' ? 'english' : (localStorage.getItem('kr_pusher_deluxe_language') === 'french' ? 'french' : 'english');this.frequencyLimit=200;this.semanticActive=false;this.arcadeUI.setActive(false);}
+    else if (this.theme === 'koi-rush') {
+      this.modeBeforeKoi ??= this.mode;
+      this.mode = 'precision';
+      this.language = localStorage.getItem('kr_koi_language') || 'english';
+      this.frequencyLimit = Number(localStorage.getItem('kr_koi_limit')) || 10000;
+      this.semanticActive = false;
+      this.arcadeUI.setActive(false);
+    } else this.arcadeUI.setActive(this.mode==='arcade');
+    if(switchingPusher && this.initialized){
+      this.startSequence++;this.activeGameSession=null;
+      if(this.theme!=='koi-rush' && this.theme!=='coin-pusher' && this.theme!=='coin-pusher-deluxe'){this.language=localStorage.getItem('language')||DEFAULT_LANGUAGE;this.frequencyLimit=Number(localStorage.getItem('frequencyLimit'))||DEFAULT_FREQUENCY_LIMIT;}
+      this.restart(this.WPM);
+    }
+
     localStorage.setItem('theme', this.theme);
     document.body.setAttribute('data-theme', this.theme);
+    const machineControls = document.getElementById('pusher-machine-controls');
+    if (machineControls) machineControls.hidden = (this.theme !== 'coin-pusher' && this.theme !== 'coin-pusher-deluxe');
 
     // Show YouTube URL input only when Custom YouTube is selected
     const ytContainer = document.getElementById('custom-yt-container');
@@ -768,12 +909,17 @@ class Game {
       // Start loading theme data for the current game language immediately,
       // even while paused in settings. When the data arrives, hide the loader
       // if this theme is still active.
-      activeInstance.ready({
+      Promise.resolve().then(() => activeInstance.ready!({
         language: this.language,
         frequencyLimit: this.frequencyLimit,
-      }).then(() => {
-        if (this.threeThemeInstances.get(this.theme) === activeInstance) {
+      })).then(() => {
+        if (loadSequence === this.themeLoadSequence && this.threeThemeInstances.get(this.theme) === activeInstance) {
           this.hideThemeLoader();
+        }
+      }).catch(() => {
+        if (loadSequence === this.themeLoadSequence && this.threeThemeInstances.get(this.theme) === activeInstance) {
+          this.hideThemeLoader();
+          this.reportThemeLoadError(activeInstance);
         }
       });
     } else {
@@ -902,6 +1048,8 @@ class Game {
   }
 
   async fetchWords() {
+    if(this.theme === 'coin-pusher')this.language='english';
+    const requestedLanguage=this.language, requestedTheme=this.theme;
     const response = await fetch(`/words/${this.language}/words.json`);
     const data = (await response.json()) as {
       words: string[];
@@ -909,7 +1057,13 @@ class Game {
       charLengthByFrequency?: Record<string, number>;
       frequencyOptions?: number[];
     };
-    const limit = Math.max(1, Math.min(data.words.length, this.frequencyLimit || data.words.length));
+    if(this.language!==requestedLanguage || this.theme!==requestedTheme)return;
+    if (this.theme === 'koi-rush') {
+      this.koiWords = new KoiWords(data.words, this.frequencyLimit);
+      return;
+    }
+    if((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe'))this.pusherWords=data.words.slice(0,10000);
+    const limit = (this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe') ? Math.min(200,data.words.length) : Math.max(1, Math.min(data.words.length, this.frequencyLimit || data.words.length));
     const selectedWords = data.words.slice(0, limit).map(word => word.trimEnd());
     this.allWords = this.shuffleArray(selectedWords.map((word, sourceIndex) => ({
       text: this.addRandomNumbers(this.applyGrammar(word)),
@@ -934,6 +1088,17 @@ class Game {
   }
 
   nextBatch() {
+    if (this.theme === 'koi-rush' && !this.semanticActive) {
+      this.wordList = Array.from({length: this.batchSize}, () => {
+        const { text, rank } = this.koiWords.pick();
+        return {text:this.addRandomNumbers(this.applyGrammar(text)), baseText:text, sourceIndex:rank-1};
+      });
+      return;
+    }
+    if((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe')){
+      this.wordList=Array.from({length:this.batchSize},()=>{const w=(this.theme === 'coin-pusher-deluxe' ? this.pusherDeluxe : this.pusher).pickWord(this.pusherWords);return{text:this.addRandomNumbers(this.applyGrammar(w.text)),baseText:w.text,sourceIndex:w.rank-1};});
+      return;
+    }
     if (this.wordIndex + this.batchSize > this.allWords.length) {
       this.wordIndex = 0;
     }
@@ -942,17 +1107,23 @@ class Game {
   }
 
   setMode(newMode: GameMode) {
+    if (this.theme === 'koi-rush') return;
     if (newMode !== this.mode) {
-      localStorage.setItem('mode', newMode);
+      if (newMode !== 'arcade') localStorage.setItem('mode', newMode);
       this.mode = newMode;
+      this.activeGameSession = null;
+      this.arcadeUI.setActive(newMode === 'arcade' && this.theme !== 'koi-rush' && (this.theme !== 'coin-pusher' && this.theme !== 'coin-pusher-deluxe'));
       this.updateHud();
       this.restart(this.WPM);
     }
   }
 
   setLanguage(newLanguage: string) {
+    if(this.theme === 'coin-pusher')return;
+    if (this.theme === 'coin-pusher-deluxe' && !['english','french'].includes(newLanguage)) return;
     if (newLanguage !== this.language) {
-      localStorage.setItem('language', newLanguage);
+      const storageKey = this.theme === 'coin-pusher-deluxe' ? 'kr_pusher_deluxe_language' : this.theme === 'koi-rush' ? 'kr_koi_language' : 'language';
+      localStorage.setItem(storageKey, newLanguage);
       this.clearWords();
       this.language = newLanguage;
       this.allWords = [];
@@ -963,6 +1134,7 @@ class Game {
   }
 
   setWPM(newWPM: number) {
+    if (this.theme === 'koi-rush') return;
     if (newWPM !== this.WPM) {
       localStorage.setItem('WPM', newWPM.toString());
       this.WPM = newWPM;
@@ -973,9 +1145,10 @@ class Game {
   }
 
   setFrequencyLimit(newLimit: number) {
+    if((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe'))return;
     const cleanLimit = Math.max(1, Math.floor(newLimit));
     if (cleanLimit !== this.frequencyLimit) {
-      localStorage.setItem('frequencyLimit', cleanLimit.toString());
+      localStorage.setItem(this.theme === 'koi-rush' ? 'kr_koi_limit' : 'frequencyLimit', cleanLimit.toString());
       this.frequencyLimit = cleanLimit;
       this.clearWords();
       this.allWords = [];
@@ -1059,6 +1232,7 @@ class Game {
   }
 
   private activateSemanticWords(seedWord: string, rawWords: string[], label: string) {
+    if (this.theme === 'koi-rush') return;
     this.semanticActive = true;
     this.semanticRawWords = rawWords.map(word => word.trimEnd()).filter(Boolean);
     this.semanticAllWords = this.semanticRawWords.map((word, i) => ({
@@ -1112,6 +1286,8 @@ class Game {
   }
 
   async setSemanticSeed(pointId: number, word: string, lang: string) {
+    if (this.theme === 'koi-rush') return;
+    if((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe'))return;
     this.semanticActiveDiv.style.display = 'block';
     this.semanticActiveDiv.textContent = `Loading 200 neighbors of "${word}"...`;
 
@@ -1149,7 +1325,17 @@ class Game {
   }
 
   restart(currentWPM: number) {
+    if (this.theme === 'koi-rush') this.koi.reset();
     const sequence = ++this.startSequence;
+    this.pusherEffects.reset(); this.threeThemeInstances.get(this.theme)?.resetEffects?.();
+    if (this.theme === 'coin-pusher-deluxe') this.pusherWordEvents.push({ tier: -2, clean: false, chars: 0 });
+    if ((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe')) { (this.theme === 'coin-pusher-deluxe' ? this.pusherDeluxe : this.pusher).resetProgress(); this.persistPusher(); }
+    // Reset the typing run, not earned unaccepted machine credits. Accepted
+    // work remains exclusively in the cached native cabinet across restarts.
+    this.pusherDropClock = 0; this.pusherBurstClock = 0;
+    this.arcade.reset();
+    this.arcadeUI.reset();
+    this.activeGameSession = null;
     this.score = 0;
     this.clearWords();
     this.originalWPM = currentWPM;
@@ -1266,6 +1452,7 @@ class Game {
   }
 
   private handleKeydown(event: KeyboardEvent) {
+    if (event.target instanceof Element && event.target.closest('#arcade-hud, #arcade-summary, #arcade-rules-dialog')) return;
     if (event.target === document.getElementById('hidden-input')) {
       return;
     }
@@ -1284,6 +1471,12 @@ class Game {
       return;
     }
 
+    if ((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe') && (event.key === 'PageUp' || event.key === 'PageDown')) {
+      event.preventDefault();
+      this.queuePusherControl(event.key === 'PageUp' ? 'tilt' : 'clutch');
+      return;
+    }
+
     const capsLockIndicator = document.getElementById('capsLockIndicator');
     if (capsLockIndicator) {
       capsLockIndicator.style.display = event.getModifierState('CapsLock') ? 'block' : 'none';
@@ -1294,8 +1487,12 @@ class Game {
       return;
     }
 
+    if (this.theme === 'koi-rush') {
+      const shortcut = event.metaKey || (event.ctrlKey && !event.getModifierState('AltGraph'));
+      if (shortcut || (event.key.length !== 1 && event.key !== 'Dead')) return;
+    }
     event.preventDefault();
-    if (this.words.length === 0) return;
+    if (this.words.length === 0 || (this.theme === 'koi-rush' && event.repeat)) return;
 
     const firstWord = this.words[0];
     if (shouldIgnoreDeadAccentKey(event.key, firstWord.text)) {
@@ -1316,14 +1513,28 @@ class Game {
     if (typedLength > 0) {
       this.recordKeyTelemetry(event, firstWord, true);
       firstWord.text = firstWord.text.slice(typedLength);
-      firstWord.color = WORD_FILL;
+      firstWord.color = (this.theme==='coin-pusher' || this.theme==='coin-pusher-deluxe') ? (firstWord.pusherTier==='gold'?'#ffd875':firstWord.pusherTier==='silver'?'#b9dfff':WORD_FILL) : this.mode === 'arcade' && firstWord.arcade?.rare ? '#ffd875' : WORD_FILL;
       firstWord.currentIndex += typedLength;
+      if (this.theme === 'koi-rush') {
+        const offset = Math.min(120, Math.max(0, performance.now()-this.lastTimestamp));
+        this.koi.key(true,firstWord.currentIndex,firstWord.originalText.length,offset);
+      }
+      if ((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe') && !this.reducedMotion && this.activeWordTypos === 0) this.pusherWordPulse = .12;
 
       if (firstWord.text.length === 0 && !(this.mode === 'fast' && firstWord.isTypoMade && event.key !== ' ')) {
+        const cleanWord = this.activeWordTypos === 0;
+        if (this.theme === 'koi-rush') this.koi.finish(firstWord.pusherTier!, cleanWord, firstWord.originalText);
+        if ((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe')) this.completePusherWord(firstWord,cleanWord);
         this.recordCompletedWord(firstWord);
         this.removeWord(firstWord);
         this.words.shift();
-        if (this.mode !== 'fast' || !firstWord.isTypoMade) {
+        if((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe')){this.score++;}
+        else if (this.mode === 'arcade' && firstWord.arcade) {
+          const result = this.arcade.completeWord(firstWord.arcade, cleanWord);
+          this.score = this.arcade.snapshot().score;
+          this.arcadeUI.reward(result, firstWord.x / LOGICAL_WIDTH * 100, firstWord.y / LOGICAL_HEIGHT * 100);
+          this.arcadeUI.update(this.arcade.snapshot(), this.pause, this.words[0]?.arcade);
+        } else if (this.mode !== 'fast' || !firstWord.isTypoMade) {
           this.score++;
         }
         if (this.words.length < this.batchSize) {
@@ -1336,7 +1547,18 @@ class Game {
       this.recordKeyTelemetry(event, firstWord, false);
       this.activeWordTypos++;
       this.typos++;
-      if (this.mode === 'rage') {
+      if (this.theme === 'koi-rush') {
+        this.koi.key(false, firstWord.currentIndex, firstWord.originalText.length);
+        firstWord.text = firstWord.originalText;
+        firstWord.currentIndex = 0;
+        this.updateWordTexture(firstWord);
+      } else if((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe')){this.pusherWordPulse=0;(this.theme === 'coin-pusher-deluxe' ? this.pusherDeluxe : this.pusher).typo(); if (this.theme === 'coin-pusher-deluxe') this.pusherWordEvents.push({ tier: -1, clean: false, chars: 0 });this.persistPusher();firstWord.color=WORD_DANGER;this.updateWordTexture(firstWord);}
+      else if (this.mode === 'arcade') {
+        this.arcade.typo();
+        firstWord.color = WORD_DANGER;
+        this.updateWordTexture(firstWord);
+        this.arcadeUI.update(this.arcade.snapshot(), this.pause, firstWord.arcade);
+      } else if (this.mode === 'rage') {
         firstWord.speed *= 1.1;
         firstWord.color = WORD_DANGER;
         this.updateWordTexture(firstWord);
@@ -1382,6 +1604,92 @@ class Game {
   // position on screen when it becomes active — if the player types
   // at exactly the selected WPM.  Slower = words sink, faster = margin.
   // See the full derivation in the constants block above.
+  private switchPusherProfile(previous: string, next: string): void {
+    if (previous === next) return;
+    if (previous === 'coin-pusher' || previous === 'coin-pusher-deluxe') {
+      this.pusherProfiles.set(previous, { paid: this.pusherPaid, free: this.pusherFree, claw: this.pusherClaw, spin: this.pusherSpin, tilt: this.pusherTiltPending, clutch: this.pusherSkillStopPending, events: this.pusherWordEvents });
+    }
+    if (next !== 'coin-pusher' && next !== 'coin-pusher-deluxe') return;
+    const saved = this.pusherProfiles.get(next);
+    this.pusherPaid = saved?.paid ?? 0; this.pusherFree = saved?.free ?? 0;
+    this.pusherClaw = saved?.claw ?? 0; this.pusherSpin = saved?.spin ?? 0;
+    this.pusherTiltPending = saved?.tilt ?? false; this.pusherSkillStopPending = saved?.clutch ?? false;
+    this.pusherWordEvents = saved?.events ?? [];
+    this.pusherDropClock = 0; this.pusherBurstClock = 0; this.pusherHud = '';
+  }
+
+  private persistPusher():void {
+    try{localStorage.setItem(this.theme === 'coin-pusher-deluxe' ? 'kr_pusher_deluxe_v1' : 'kr_pusher_v1',JSON.stringify((this.theme === 'coin-pusher-deluxe' ? this.pusherDeluxe : this.pusher).serialize()));}catch{/* Local wallet is optional. */}
+  }
+  private completePusherWord(word: Word, clean: boolean): void {
+    const tier = word.pusherTier || 'common';
+    const reward = (this.theme === 'coin-pusher-deluxe' ? this.pusherDeluxe : this.pusher).completeWord(tier, clean);
+    if (this.theme === 'coin-pusher-deluxe') this.pusherWordEvents.push({ tier: tier === 'gold' ? 2 : tier === 'silver' ? 1 : 0, clean, chars: Math.min(200, Array.from(word.baseText.normalize('NFC')).length) });
+    this.pusherPaid += reward.earned;
+    // Credit remains here during startup or native backpressure. The runtime
+    // owns accepted mechanisms and pays only through onCoinsCollected.
+    if (reward.mechanism === 'claw') this.pusherClaw++;
+    if (reward.mechanism === 'spin') this.pusherSpin++;
+    if (clean && !this.reducedMotion && word.sprite) {
+      // Restore the full word for its farewell sprite, not only the last space.
+      const remaining = word.text;
+      word.text = word.originalText; this.updateWordTexture(word);
+      this.pusherEffects.complete({ sprite: word.sprite, tier, earned: reward.earned, burstTier: reward.burstTier });
+      word.text = remaining;
+    }
+    const event = reward.burstTier || (clean && tier === 'common' && reward.earned > 0 ? 'mint' : 'word');
+    if (clean) this.threeThemeInstances.get(this.theme)?.feedback?.(event);
+    this.persistPusher();
+  }
+  private setupPusherControls() {
+    document.getElementById('pusher-tilt')?.addEventListener('click', () => this.queuePusherControl('tilt'));
+    document.getElementById('pusher-clutch')?.addEventListener('click', () => this.queuePusherControl('clutch'));
+  }
+
+  private queuePusherControl(control: 'tilt' | 'clutch') {
+    if ((this.theme !== 'coin-pusher' && this.theme !== 'coin-pusher-deluxe') || this.isGameOver) return;
+    if (control === 'tilt') this.pusherTiltPending = true;
+    else this.pusherSkillStopPending = true;
+    this.updatePusherControls(`${control === 'tilt' ? 'Tilt' : 'Two-second clutch'} queued; waiting for active play and machine availability.`);
+  }
+
+  private updatePusherControls(message: string) {
+    const status = document.getElementById('pusher-machine-control-status');
+    if (status) status.textContent = message;
+  }
+
+  private tickPusher(deltaTime: number): void {
+    if ((this.theme !== 'coin-pusher' && this.theme !== 'coin-pusher-deluxe') || this.pause || this.isGameOver || !Number.isFinite(deltaTime) || deltaTime <= 0) return;
+    if (Date.now() - this.pusherDailyCheck > 60000) { this.pusherDailyCheck = Date.now(); if ((this.theme === 'coin-pusher-deluxe' ? this.pusherDeluxe : this.pusher).refill(this.pusherDailyCheck)) this.persistPusher(); }
+    const dt = Math.min(100, deltaTime);
+    this.pusherDropClock += dt;
+    const runtime = this.threeThemeInstances.get(this.theme);
+    if (this.theme === 'coin-pusher-deluxe') {
+      for (let i = 0; i < 8 && this.pusherWordEvents.length; i++) {
+        const event = this.pusherWordEvents[0];
+        if (!runtime?.wordEvent?.(event.tier, event.clean, event.chars)) break;
+        this.pusherWordEvents.shift();
+      }
+    }
+    if (this.pusherTiltPending && runtime?.triggerTilt?.()) {
+      this.pusherTiltPending = false;
+      this.updatePusherControls('Tilt accepted.');
+    }
+    if (this.pusherSkillStopPending && runtime?.triggerSkillStop?.()) {
+      this.pusherSkillStopPending = false;
+      this.updatePusherControls('Two-second clutch accepted.');
+    }
+    // At most one admission per mechanism per existing active RAF; no retry
+    // timer or asynchronous callback can leak work into another theme/run.
+    if (this.pusherClaw > 0 && runtime?.triggerClaw?.()) this.pusherClaw--;
+    if (this.pusherSpin > 0 && runtime?.triggerSpin?.()) this.pusherSpin--;
+    if (this.pusherDropClock >= 480) {
+      this.pusherDropClock %= 480;
+      if (this.pusherPaid > 0) {
+        if ((this.theme === 'coin-pusher-deluxe' ? this.pusherDeluxe : this.pusher).snapshot().wallet >= 1 && runtime?.dropCoin?.(false)) { (this.theme === 'coin-pusher-deluxe' ? this.pusherDeluxe : this.pusher).spendCoin(); this.pusherPaid--; this.persistPusher(); }
+      }
+    }
+  }
   private computeFallSpeed(): number {
     const keystrokesPerWord = this.averageCharLength + 1;  // +1 = space from applyGrammar()
     const keystrokesPerMinute = this.WPM * CHARS_PER_STANDARD_WORD;
@@ -1393,11 +1701,16 @@ class Game {
     this.nextBatch();
 
     const shuffledList = this.shuffleArray([...this.wordList]);
-    const offset = this.words.length > 0 ? this.words[this.words.length - 1].y - 80 : 0;
+    const offset = this.words.length > 0 ? this.words[this.words.length - 1].y - WORD_SPACING
+      : this.theme === 'koi-rush' ? 330 : 0;
     const lastWordSpeed = this.words.length > 0
       ? this.words[this.words.length - 1].speed
       : this.computeFallSpeed();
 
+    const arcadeHud = this.mode === 'arcade' ? document.getElementById('arcade-hud')?.getBoundingClientRect() : null;
+    const viewport = arcadeHud ? this.renderer.domElement.getBoundingClientRect() : null;
+    const spawnScreenY = viewport ? viewport.top + (this.camera.top - LOGICAL_HEIGHT) /
+      (this.camera.top - this.camera.bottom) * viewport.height : 0;
     shuffledList.forEach((entry, index) => {
       const wordText = entry.text;
       const textWidth = this.measureWordWidth(wordText);
@@ -1415,6 +1728,28 @@ class Game {
         currentIndex: 0
       };
 
+      if (this.theme === 'koi-rush') {
+        const rank = entry.sourceIndex + 1;
+        word.pusherTier = rank <= 200 ? 'common' : rank <= 1000 ? 'silver' : 'gold';
+        word.originalSpeed = WORD_SPACING / crossingMs(wordText,1,word.pusherTier);
+        word.speed = word.originalSpeed * this.koi.pace.fall;
+        word.x = Math.random() * 2 - 1;
+      } else if((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe')){
+        const rank=(entry.sourceIndex??0)+1;word.pusherTier=rank<=200?'common':rank<=1000?'silver':'gold';
+        const factor=word.pusherTier==='gold'?1.75:word.pusherTier==='silver'?1.35:1;
+        word.speed=this.computeFallSpeed()/factor*Math.min(1,(this.averageCharLength+1)/Math.max(1,Array.from(wordText).length));word.originalSpeed=word.speed;
+        word.color=word.pusherTier==='gold'?'#ffd875':word.pusherTier==='silver'?'#b9dfff':WORD_FILL;
+      } else if (this.mode === 'arcade') {
+        if (arcadeHud && viewport && viewport.width > 0 && spawnScreenY < arcadeHud.bottom) {
+          const unitsPerPixel = (this.camera.right - this.camera.left) / viewport.width;
+          const hudLeft = this.camera.left + (arcadeHud.left - viewport.left) * unitsPerPixel;
+          const hudRight = this.camera.left + (arcadeHud.right - viewport.left) * unitsPerPixel;
+          const maxX = Math.max(24, LOGICAL_WIDTH - textWidth - 52 - 24);
+          word.x = arcadeWordX(Math.min(word.x, maxX), textWidth + 52, hudLeft, hudRight, 24, maxX);
+        }
+        word.arcade = this.arcade.createWord();
+        if (word.arcade.rare) word.color = '#ffd875';
+      }
       this.createWordSprite(word);
       this.words.push(word);
     });
@@ -1433,6 +1768,7 @@ class Game {
   private createWordSprite(word: Word) {
     this.renderWordTexture(word);               // creates canvas + draws text, sets word.width/height
     const texture = new THREE.CanvasTexture(word._canvas!);
+    if (this.theme === 'koi-rush') texture.colorSpace = THREE.SRGBColorSpace;
     texture.minFilter = THREE.LinearFilter;
     texture.magFilter = THREE.LinearFilter;
     texture.generateMipmaps = false;
@@ -1459,6 +1795,7 @@ class Game {
   // from the first pass). Returns true when the canvas was recreated and the
   // caller must wrap it in a new CanvasTexture.
   private renderWordTexture(word: Word): boolean {
+    if (this.theme === 'koi-rush') return paintWord(word, WORD_FONT, this.measureContext, textDirectionForLanguage(this.language));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.measureContext.font = WORD_FONT;
 
@@ -1492,18 +1829,26 @@ class Game {
     context.font = WORD_FONT;
     context.direction = direction;
     context.textBaseline = 'alphabetic';
-    context.shadowColor = word.color === WORD_DANGER ? 'rgba(255, 0, 64, 0.9)' : 'rgba(125, 249, 255, 0.42)';
+    context.shadowColor = word.color === WORD_DANGER ? 'rgba(255, 0, 64, 0.9)'
+      : word.arcade?.rare ? 'rgba(255, 201, 71, 0.8)' : 'rgba(125, 249, 255, 0.42)';
     context.shadowBlur = word.color === WORD_DANGER ? 20 : 12;
 
+    const drawText=(text:string,x:number,y:number)=>{
+      if(this.theme==='coin-pusher-deluxe'){
+        context.strokeStyle='rgba(13,18,25,.96)';context.lineWidth=3;context.lineJoin='round';
+        context.shadowColor='rgba(0,0,0,.65)';context.shadowBlur=3;context.strokeText(text,x,y);
+      }
+      context.fillText(text,x,y);
+    };
     const baseline = 54;
     if (direction === 'rtl') {
       context.textAlign = 'right';
       context.fillStyle = word.color;
-      context.fillText(displayText, width - 12, baseline);
+      drawText(displayText, width - 12, baseline);
     } else if (needsShapedRendering(displayText)) {
       context.textAlign = 'left';
       context.fillStyle = word.color;
-      context.fillText(displayText, 12, baseline);
+      drawText(displayText, 12, baseline);
     } else {
       context.textAlign = 'left';
       let offsetX = 12;
@@ -1515,7 +1860,7 @@ class Game {
         } else {
           context.fillStyle = i === word.currentIndex && word.color === WORD_DANGER ? WORD_DANGER : word.color;
         }
-        context.fillText(printable, offsetX, baseline);
+        drawText(printable, offsetX, baseline);
         offsetX += this.measureContext.measureText(printable).width;
       }
     }
@@ -1549,6 +1894,24 @@ class Game {
     if (!word.sprite) return;
     const width = word.width || 120;
     const height = word.height || 76;
+    if (this.theme === 'koi-rush') {
+      const vw = this.camera.right - this.camera.left, vh = this.camera.top - this.camera.bottom;
+      const active = word === this.words[0];
+      const pose = wordPose(vw/vh, word.y/LOGICAL_HEIGHT, width, word.x, active);
+      word.sprite.visible = pose.fade > 0;
+      if (!word.sprite.visible) return;
+      const scale = vh * pose.scale;
+      word.sprite.material.opacity = pose.fade * (active ? 1 : .86);
+      word.sprite.scale.set(width * scale, height * scale, 1);
+      word.sprite.position.set(this.camera.left + vw * pose.x, this.camera.top - vh * pose.y, 0);
+      if (active) {
+        this.koi.tier = word.pusherTier!;
+        const f=this.koi.focus;
+        f.x=pose.x; f.y=pose.y; f.width=width*scale/vw; f.height=WORD_FONT_SIZE*pose.scale;
+      }
+      word.sprite.updateMatrix();
+      return;
+    }
     word.sprite.scale.set(width, height, 1);
     word.sprite.position.set(word.x + width / 2, LOGICAL_HEIGHT - word.y + height / 2 - WORD_FONT_SIZE, 0);
     word.sprite.updateMatrix();
@@ -1566,6 +1929,7 @@ class Game {
   }
 
   private clearWords() {
+    this.pusherEffects.reset(); this.pusherWordPulse = 0;
     this.words.forEach(word => this.removeWord(word));
     this.words = [];
   }
@@ -1575,12 +1939,32 @@ class Game {
     const deltaTime = Math.max(0, timestamp - this.lastTimestamp);
     this.lastTimestamp = timestamp;
 
+    if (this.theme === 'koi-rush' && !this.pause && !this.isGameOver && this.words.length) {
+      const word = this.words[0];
+      this.koi.tick(deltaTime);
+      // The first row drifts into view without charging idle misses. After a
+      // miss the next word waits for input; a typo grants a short retry grace.
+      word.speed = word.originalSpeed * this.koi.pace.fall;
+      let distance = streamStep(word.y, word.speed, deltaTime, this.reducedMotion);
+      if (!this.koi.armed) distance = Math.min(distance, Math.max(0,410-word.y));
+      if (this.koi.dirty && this.koi.warning>350) distance = 0;
+      for (const w of this.words) w.y += distance;
+      if (word.y > LOGICAL_HEIGHT) {
+        this.koi.miss();
+        this.removeWord(this.words.shift()!);
+        this.typos++;
+        this.activeWordStartedAt = this.activeWordKeystrokes = this.activeWordTypos = 0;
+        this.pendingDeadAccentKey = null;
+        if (this.words.length < this.batchSize) this.generateWords();
+      }
+      for (const w of this.words) this.syncWordSprite(w);
+    }
     const activeWord = this.words[0]?.originalText ?? '';
     const activeWordSourceIndex = this.words[0]?.sourceIndex;
     for (const instance of this.threeThemeInstances.values()) {
       instance.update({
         timestamp,
-        deltaTime,
+        deltaTime: this.pause || this.isGameOver ? 0 : deltaTime,
         activeWord,
         activeWordSourceIndex,
         language: this.language,
@@ -1588,12 +1972,27 @@ class Game {
       });
     }
 
+    if (this.mode === 'arcade' && this.theme !== 'koi-rush') this.arcadeUI.update(this.arcade.snapshot(), this.pause, this.words[0]?.arcade);
     if (this.pause || this.isGameOver) {
       this.renderer.render(this.scene, this.camera);
       return;
     }
 
     this.timeElapsed += deltaTime;
+    if (this.theme === 'koi-rush') {
+      this.renderer.render(this.scene, this.camera);
+      this.animationFrame = requestAnimationFrame(this._boundAnimate);
+      return;
+    }
+    if ((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe')) {
+      this.tickPusher(deltaTime);
+      this.pusherEffects.update(Math.min(100, deltaTime) / 1000);
+      this.pusherWordPulse = Math.max(0, this.pusherWordPulse - deltaTime / 1000);
+    }
+    if (this.mode === 'arcade') {
+      this.arcade.tick(deltaTime);
+      this.arcadeUI.update(this.arcade.snapshot(), false, this.words[0]?.arcade);
+    }
 
     if (this.WPM === 30 || this.WPM === 101 || this.WPM === 201) {
       const speedIncrease = 0.00001;
@@ -1608,13 +2007,25 @@ class Game {
     }
 
     this.words.forEach(word => {
-      word.y += word.speed * deltaTime;
+      word.y += ((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe') ? this.words[0].speed : word.speed) * deltaTime;
       this.syncWordSprite(word);
+      if ((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe') && !this.reducedMotion && word === this.words[0] && word.sprite) {
+        const pulse = 1 + Math.sin(this.pusherWordPulse / .12 * Math.PI) * .045;
+        word.sprite.scale.multiplyScalar(pulse); word.sprite.updateMatrix();
+      }
     });
 
     this.updateHud();
     this.renderer.render(this.scene, this.camera);
 
+    if((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe') && this.words.length>0 && this.words[0].y>LOGICAL_HEIGHT){
+      (this.theme === 'coin-pusher-deluxe' ? this.pusherDeluxe : this.pusher).typo(); if (this.theme === 'coin-pusher-deluxe') this.pusherWordEvents.push({ tier: -1, clean: false, chars: 0 }); this.persistPusher(); this.removeWord(this.words.shift()!); this.typos++;
+      // A miss never calls recordCompletedWord, so end this word's input state
+      // here rather than carrying its typo into the next perfectly typed word.
+      this.activeWordStartedAt = 0; this.activeWordKeystrokes = 0; this.activeWordTypos = 0;
+      this.pendingDeadAccentKey = null; this.pusherWordPulse = 0;
+      if (this.words.length < this.batchSize) this.generateWords();
+    }
     if (this.words.length > 0 && this.words[0].y > LOGICAL_HEIGHT) {
       this.gameOver();
       return;
@@ -1652,6 +2063,8 @@ class Game {
   }
 
   async gameOver() {
+    if (this.theme === 'koi-rush') { this.activeGameSession = null; this.pauseGame(); return; }
+    if((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe')){this.activeGameSession=null;this.persistPusher();this.pauseGame();return;}
     if (this.isGameOver) return;
     this.isGameOver = true;
     if (this.animationFrame !== null) {
@@ -1659,6 +2072,27 @@ class Game {
       this.animationFrame = null;
     }
 
+    if (this.mode === 'arcade') {
+      this.activeGameSession = null;
+      const snapshot = this.arcade.snapshot();
+      const bestKey = 'kr_arcade_best:' + JSON.stringify([this.language, this.WPM, this.frequencyLimit,
+        !!this.applyGrammarSetting, !!this.addNumbersSetting, !!this.requireDiacriticsSetting, !!this.semanticActive]);
+      let previousBest = 0;
+      try {
+        const stored = Number(localStorage.getItem(bestKey));
+        previousBest = Number.isFinite(stored) ? Math.max(0, stored) : 0;
+        if (snapshot.score > previousBest) localStorage.setItem(bestKey, String(snapshot.score));
+      } catch { /* Local storage may be unavailable, the run still works. */ }
+      this.arcadeUI.finish(snapshot, Math.max(previousBest, snapshot.score), snapshot.score > previousBest);
+      return;
+    }
+
+    const endingSequence = this.startSequence;
+    const endingMode = this.mode;
+    const endingScore = this.score;
+    const endingLanguage = this.language;
+    const endingWPM = this.WPM;
+    const isCurrentResult = () => this.startSequence === endingSequence && this.mode === endingMode;
     const endTime = Date.now();
     const timeElapsed = endTime - this.startTime;
     const precision = this.keystrokes === 0 ? 100 : ((this.keystrokes - this.typos) / this.keystrokes) * 100;
@@ -1681,11 +2115,12 @@ class Game {
           body: JSON.stringify({
             sessionId: this.activeGameSession.sessionId,
             finishToken: this.activeGameSession.finishToken,
-            clientScore: this.score,
+            clientScore: endingScore,
             telemetry: this.telemetry,
           })
         });
 
+        if (!isCurrentResult()) return;
         if (response.status === 401) {
           localStorage.removeItem('kr_session');
         }
@@ -1693,6 +2128,7 @@ class Game {
           console.error('Failed to verify score with server', response.status);
         } else {
           const result = await response.json().catch(() => null) as { verificationStatus?: string } | null;
+          if (!isCurrentResult()) return;
           if (result?.verificationStatus) {
             localStorage.setItem('kr_last_score_status', result.verificationStatus);
           }
@@ -1702,10 +2138,12 @@ class Game {
         localStorage.removeItem('kr_pending_score');
       }
     } catch (error) {
+      if (!isCurrentResult()) return;
       console.error('Failed to send score to server', error);
     }
 
-    window.location.href = `/game-over.html?score=${this.score}&language=${this.language}&WPM=${this.WPM}`;
+    if (!isCurrentResult()) return;
+    window.location.href = `/game-over.html?score=${endingScore}&language=${endingLanguage}&WPM=${endingWPM}`;
   }
 
   setPlayerName(newName: string) {
@@ -1744,13 +2182,14 @@ function makeCustomDropdown(
   onChange: (value: string) => void,
   onOpen: () => void,
   onClose: () => void,
-): { setOptions: (opts: DropdownOption[], selected?: string) => void; setSelected: (value: string) => void; trigger: HTMLElement; menu: HTMLElement; } {
+): { setOptions: (opts: DropdownOption[], selected?: string) => void; setSelected: (value: string, silent?: boolean) => void; trigger: HTMLElement; menu: HTMLElement; } {
   const wrapper = document.createElement('div');
   wrapper.className = 'kr-select';
   const trigger = document.createElement('div');
   trigger.className = 'kr-trigger';
   const menu = document.createElement('div');
   menu.className = 'kr-menu';
+  menu.setAttribute('data-select-id', selectEl.id);
   menu.style.display = 'none';
   allDropdowns.push({ menu, onClose });
 
@@ -1761,6 +2200,7 @@ function makeCustomDropdown(
     currentOptions.forEach(opt => {
       const row = document.createElement('div');
       row.className = 'kr-option';
+      row.setAttribute('data-value', opt.value);
       row.innerHTML = opt.markup || opt.text;
       if (opt.title) row.title = opt.title;
       row.addEventListener('click', (event) => {
@@ -1774,7 +2214,7 @@ function makeCustomDropdown(
   const setOptions = (opts: DropdownOption[], selected?: string) => {
     currentOptions = opts;
     renderMenu();
-    if (selected !== undefined) setSelected(selected);
+    if (selected !== undefined) setSelected(selected, true);
   };
 
   const setSelected = (value: string, silent = false) => {
@@ -1784,7 +2224,7 @@ function makeCustomDropdown(
       if (opt.title) trigger.title = opt.title; else trigger.removeAttribute('title');
     }
     selectEl.value = value;
-    // Only fire onChange for non-silent calls (user interaction or setOptions).
+    // Only fire onChange for non-silent calls (user interaction).
     // Silent mode is used for the initial value so dropdown creation doesn't
     // trigger side effects like restarts mid-initialization.
     if (!silent) {
@@ -1868,8 +2308,9 @@ async function populateLanguages(
     markup: `<img src="${flagPath(code)}" width="18" height="14" style="vertical-align:middle;margin-right:6px"> ${code} <span style="color:#888;font-size:0.8em;margin-left:4px">(${fmt(count)})</span>`,
   }));
 
+  languageInput.replaceChildren(...options.map(o => new Option(o.text, o.value)));
   const match = languages.some(l => l.code === selectedLanguage) ? selectedLanguage : DEFAULT_LANGUAGE;
-  makeCustomDropdown(languageInput, options, match, onChange, onOpen, onClose);
+  return makeCustomDropdown(languageInput, options, match, onChange, onOpen, onClose);
 }
 
 async function populateFrequencyLimits(
@@ -1890,6 +2331,7 @@ async function populateFrequencyLimits(
       return { text, value: String(limit) };
     });
     const selected = limits.includes(selectedLimit) ? String(selectedLimit) : String(limits.find(v => v >= selectedLimit) || limits[limits.length - 1]);
+    frequencyInput.replaceChildren(...opts.map(o=>new Option(o.text,o.value)));
     dd.setOptions(opts, selected);
   } catch {
     console.error('Frequency options error');
@@ -1915,7 +2357,7 @@ Game.create(gameStage, undefined, 30, DEFAULT_LANGUAGE).then(async game => {
     game.setFrequencyLimit(Number(v));
   }, () => game.pauseGame(), safeResume);
 
-  await populateLanguages(languageInput, game.getLanguage(), (code) => {
+  const languageDD = await populateLanguages(languageInput, game.getLanguage(), (code) => {
     populateFrequencyLimits(frequencyInput, freqDD, code, game.getFrequencyLimit()).then(() => {
       const selectedLimit = Number(frequencyInput.value);
       if (Number.isFinite(selectedLimit)) {
@@ -1928,10 +2370,11 @@ Game.create(gameStage, undefined, 30, DEFAULT_LANGUAGE).then(async game => {
   game.initialize();
 
   // Mode custom dropdown
-  makeCustomDropdown(modeInput, [
+  const modeDD = makeCustomDropdown(modeInput, [
     { text: 'Rage 🛈', value: 'rage', title: 'Typo increases word speed' },
     { text: 'Precision 🛈', value: 'precision', title: 'Word resets on typo' },
     { text: 'Fast 🛈', value: 'fast', title: 'Game continues despite typos' },
+    { text: 'Arcade · Test', value: 'arcade', title: 'Combos, rare words, Fever and symbol bonuses. Local scores only.' },
   ], game.getMode(), (v) => {
     game.setMode(v as GameMode);
   }, () => game.pauseGame(), safeResume);
@@ -1962,6 +2405,9 @@ Game.create(gameStage, undefined, 30, DEFAULT_LANGUAGE).then(async game => {
   ];
   const themeDD = makeCustomDropdown(themeInput, themeOpts, game.getTheme(), (_v) => {
     game.changeTheme();
+    languageDD.setSelected(game.getLanguage(), true);
+    modeDD.setSelected(game.getMode(),true);
+    void populateFrequencyLimits(frequencyInput, freqDD, game.getLanguage(), game.getFrequencyLimit());
   }, () => game.pauseGame(), safeResume);
 
   // Custom YouTube URL input — extract ID on change, persist to localStorage

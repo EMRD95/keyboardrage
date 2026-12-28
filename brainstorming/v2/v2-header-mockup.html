@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KeyboardRage v2 Header Mark Mockup</title>
+  <style>
+    :root { color-scheme:dark; --accent:#9bbcff; --accent-2:#d9a7ff; --text:#f6f1e8; --muted:#9899a3; --red:#ff2b4f; --border:rgba(255,255,255,.12); }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; padding:46px 26px; font-family:Inter,system-ui,sans-serif; color:var(--text); background:radial-gradient(circle at 20% 10%, rgba(125,249,255,.12), transparent 28%), radial-gradient(circle at 80% 0%, rgba(182,132,255,.13), transparent 30%), linear-gradient(135deg, #030306 0%, #080912 50%, #030306 100%); }
+    .wrap { max-width:1180px; margin:0 auto; }
+    .kicker { color:var(--red); font:800 12px/1 ui-monospace,monospace; letter-spacing:.22em; text-transform:uppercase; }
+    h1 { margin:14px 0 12px; font-size:clamp(42px,7vw,78px); line-height:.92; letter-spacing:-.075em; max-width:920px; }
+    .note { color:var(--muted); max-width:760px; line-height:1.55; margin:0 0 24px; }
+    .hero-panel { border:1px solid rgba(255,255,255,.14); border-radius:28px; background:linear-gradient(180deg, rgba(6,8,13,.70), rgba(0,0,0,.48)); box-shadow:inset 0 0 0 1px rgba(255,255,255,.04), 0 0 70px rgba(155,188,255,.16); padding:22px; margin:18px 0 28px; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap; }
+    .brand-block { display:flex; align-items:center; gap:16px; min-width:0; }
+    .mark { width:52px; height:52px; display:grid; place-items:center; flex:0 0 auto; color:#f5f1e8; font-weight:950; font-size:17px; letter-spacing:-.14em; position:relative; }
+    .old { border-radius:16px; color:#050508; background:linear-gradient(135deg,var(--accent),var(--accent-2)); box-shadow:0 0 38px rgba(155,188,255,.30); }
+    .minimal { border-radius:12px; background:linear-gradient(180deg,#15151a,#050508); border:1px solid rgba(245,241,232,.18); box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 26px rgba(255,43,79,.16); }
+    .minimal::after { content:''; position:absolute; left:15px; bottom:12px; width:23px; height:2px; background:var(--red); box-shadow:0 0 10px rgba(255,43,79,.85); }
+    .impact { border-radius:15px; background:linear-gradient(145deg,#26262c,#08080b 58%,#15151c); border:1px solid rgba(255,255,255,.16); box-shadow:inset -8px -10px 18px rgba(0,0,0,.56), inset 3px 3px 10px rgba(255,255,255,.08), 0 0 22px rgba(255,43,79,.18); }
+    .impact::after { content:''; position:absolute; left:14px; bottom:11px; width:22px; height:3px; border-radius:2px; background:var(--red); }
+    .label { border-radius:8px; background:#050507; border:1px solid rgba(245,241,232,.18); box-shadow:0 0 24px rgba(255,43,79,.13); }
+    .label::before,.label::after { content:''; position:absolute; height:1px; left:8px; right:8px; background:rgba(245,241,232,.09); } .label::before{top:12px}.label::after{bottom:12px}
+    .eyebrow { margin:0 0 6px; color:#ff2b4f; font-size:.72rem; font-weight:800; letter-spacing:.13em; text-transform:uppercase; }
+    h2 { margin:0; letter-spacing:-.05em; line-height:.98; font-size:clamp(2rem,4vw,4.7rem); }
+    .session-pills { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+    .pill { border:1px solid var(--border); background:rgba(0,0,0,.38); border-radius:999px; color:var(--muted); padding:8px 11px; font-size:.78rem; text-transform:uppercase; letter-spacing:.08em; } .pill strong{color:var(--text);margin-left:4px}
+    .variants { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:16px; }
+    .variant { border:1px solid rgba(255,255,255,.12); background:rgba(0,0,0,.32); border-radius:20px; padding:18px; } .variant .brand-block{margin-bottom:14px}.variant h3{margin:0 0 6px;font-size:18px}.variant p{color:var(--muted);line-height:1.5;margin:0;font-size:14px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="kicker">v2 header test</div>
+    <h1>Fix the KR corner without turning it into a costume.</h1>
+    <p class="note">This pass is intentionally less decorative: no crest, no serif, no wax seal. The tradition is keyboard/terminal/arcade history.</p>
+    <section class="hero-panel">
+      <header class="topbar">
+        <div class="brand-block"><div class="mark minimal">KR</div><div><p class="eyebrow">KeyboardRage / Three.js Draft</p><h2>Type before the drop.</h2></div></div>
+        <div class="session-pills"><span class="pill">WPM <strong>30⇢∞</strong></span><span class="pill">Theme <strong>Galaxy (3D)</strong></span><span class="pill">Mode <strong>Rage</strong></span></div>
+      </header>
+    </section>
+    <section class="variants">
+      <article class="variant"><div class="brand-block"><div class="mark old">KR</div><div><p class="eyebrow">Current</p><h3>Rainbowish tile</h3></div></div><p>Still reads as a theme chip, not a brand. Too candy-like against serious dark game UI.</p></article>
+      <article class="variant"><div class="brand-block"><div class="mark minimal">KR</div><div><p class="eyebrow">Recommended</p><h3>Ultra-minimal</h3></div></div><p>Smallest possible fix: black, white, red cursor. Fits every theme and does not fight the game.</p></article>
+      <article class="variant"><div class="brand-block"><div class="mark impact">KR</div><div><p class="eyebrow">More identity</p><h3>Key impact</h3></div></div><p>More mechanical-keyboard personality while staying dark and restrained.</p></article>
+      <article class="variant"><div class="brand-block"><div class="mark label">KR</div><div><p class="eyebrow">Arcade</p><h3>Cabinet label</h3></div></div><p>Flatter and more retro-arcade. Good if the whole site moves toward cabinet/marquee language.</p></article>
+    </section>
+  </div>
+</body>
+</html>

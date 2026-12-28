@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">KeyboardRage KR monogram brandmark concept</title>
+  <desc id="desc">Compact dark keycap logo with ivory KR monogram, brass edge, and red typing cursor.</desc>
+  <defs>
+    <linearGradient id="shell" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#342a24"/>
+      <stop offset="0.42" stop-color="#0b090b"/>
+      <stop offset="1" stop-color="#1b1218"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#17131a"/>
+      <stop offset="1" stop-color="#050406"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1d08a"/>
+      <stop offset="0.55" stop-color="#b88746"/>
+      <stop offset="1" stop-color="#593a1e"/>
+    </linearGradient>
+    <filter id="drop" x="-30%" y="-35%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="24" stdDeviation="24" flood-color="#000" flood-opacity="0.72"/>
+      <feDropShadow dx="0" dy="0" stdDeviation="14" flood-color="#e31b3d" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="#050407"/>
+  <circle cx="134" cy="98" r="118" fill="#f4ead7" opacity="0.04"/>
+  <circle cx="386" cy="383" r="132" fill="#e31b3d" opacity="0.09"/>
+
+  <g filter="url(#drop)">
+    <path d="M95 136C108 89 150 64 209 64h94c59 0 101 25 114 72l42 153c13 48-15 99-62 114l-80 26c-37 12-85 12-122 0l-80-26c-47-15-75-66-62-114Z" fill="url(#shell)" stroke="rgba(244,234,215,.18)" stroke-width="3"/>
+    <path d="M124 146C135 113 166 95 210 95h92c44 0 75 18 86 51l33 105c12 37-8 76-44 88l-70 23c-31 10-71 10-102 0l-70-23c-36-12-56-51-44-88Z" fill="url(#face)" stroke="url(#brass)" stroke-width="5"/>
+    <path d="M147 143C162 125 181 117 210 117h92c29 0 48 8 63 26" fill="none" stroke="#f4ead7" stroke-opacity="0.14" stroke-width="3" stroke-linecap="round"/>
+
+    <!-- custom angular KR-like monogram; text-free so it survives font differences -->
+    <g fill="none" stroke="#f4ead7" stroke-linecap="square" stroke-linejoin="miter">
+      <path d="M170 311V170" stroke-width="30"/>
+      <path d="M189 241L286 169" stroke-width="30"/>
+      <path d="M193 244L292 315" stroke-width="30"/>
+      <path d="M305 311V170h54c38 0 60 19 60 49 0 31-23 50-61 50h-31" stroke-width="28"/>
+      <path d="M342 268L414 314" stroke-width="28"/>
+    </g>
+    <rect x="185" y="344" width="142" height="12" rx="4" fill="#e31b3d"/>
+    <rect x="336" y="344" width="18" height="12" rx="2" fill="#e31b3d" opacity="0.55"/>
+  </g>
+</svg>

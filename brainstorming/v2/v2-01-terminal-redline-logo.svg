@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="520" viewBox="0 0 1400 520" role="img" aria-labelledby="title desc">
+  <title id="title">KeyboardRage terminal redline logo</title>
+  <desc id="desc">Modern black, off-white and red KeyboardRage logo inspired by terminals and arcade typing.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#030305"/>
+      <stop offset="0.5" stop-color="#0b0b10"/>
+      <stop offset="1" stop-color="#050508"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#f5f1e8" stroke-opacity=".035"/>
+    </pattern>
+    <filter id="redglow" x="-20%" y="-60%" width="140%" height="220%">
+      <feDropShadow dx="0" dy="0" stdDeviation="9" flood-color="#ff2b4f" flood-opacity=".42"/>
+    </filter>
+  </defs>
+  <rect width="1400" height="520" rx="46" fill="url(#bg)"/>
+  <rect width="1400" height="520" rx="46" fill="url(#grid)"/>
+  <path d="M84 108H1316M84 412H1316" stroke="#f5f1e8" stroke-opacity=".08"/>
+  <g transform="translate(92 142)">
+    <rect x="0" y="0" width="146" height="146" rx="28" fill="#101014" stroke="rgba(245,241,232,.16)" stroke-width="2"/>
+    <text x="72" y="89" text-anchor="middle" fill="#f5f1e8" font-family="Inter, Arial Black, system-ui, sans-serif" font-size="55" font-weight="900" letter-spacing="-8">KR</text>
+    <rect x="44" y="105" width="48" height="5" rx="2" fill="#ff2b4f"/>
+    <rect x="99" y="105" width="12" height="5" rx="1" fill="#ff2b4f" opacity=".55"/>
+  </g>
+  <g transform="translate(292 122)">
+    <text x="0" y="91" fill="#f5f1e8" font-family="Inter, Arial Black, system-ui, sans-serif" font-size="88" font-weight="950" letter-spacing="-5">Keyboard</text>
+    <text x="0" y="193" fill="#f5f1e8" font-family="Inter, Arial Black, system-ui, sans-serif" font-size="112" font-weight="950" letter-spacing="-8">Rage</text>
+    <rect x="3" y="219" width="392" height="9" rx="4" fill="#ff2b4f" filter="url(#redglow)"/>
+    <text x="0" y="278" fill="#8f909b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="26" font-weight="700" letter-spacing="5">&gt; type_before_the_drop</text>
+    <rect x="465" y="252" width="16" height="34" fill="#ff2b4f">
+      <animate attributeName="opacity" values="1;1;.12;.12;1" dur="1.1s" repeatCount="indefinite"/>
+    </rect>
+  </g>
+  <g transform="translate(980 124)" opacity=".34" stroke="#f5f1e8" stroke-width="2" fill="none">
+    <path d="M0 0h250c36 0 62 18 72 49l28 88c12 38-10 77-49 88l-72 20c-43 12-100 12-143 0l-72-20c-39-11-61-50-49-88l28-88C-62 18-36 0 0 0Z"/>
+    <path d="M40 46h210M24 98h286M45 151h238" opacity=".35"/>
+  </g>
+</svg>

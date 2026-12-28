@@ -1,0 +1,183 @@
+{
+  "source": "native/coin-pusher-deluxe/machine.c",
+  "sourceSha256": "c87bfb77febe54c3d244f7c7f7d3224855d0c3686f32397d9790707427c3a5c9",
+  "wasmSha256": "148fde4920647d8c0ed457e099d7a5c4abbfca3a5f89c3cef499b2ba6cb37659",
+  "wasmBytes": 22612,
+  "compiler": "emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 7.0.0 (777e6e5db7b4990bcaeb1b9998ed642cc84e6629)",
+  "imports": [
+    {
+      "module": "physics",
+      "name": "px_init",
+      "kind": "function"
+    },
+    {
+      "module": "physics",
+      "name": "px_box",
+      "kind": "function"
+    },
+    {
+      "module": "physics",
+      "name": "px_place",
+      "kind": "function"
+    },
+    {
+      "module": "physics",
+      "name": "px_coin",
+      "kind": "function"
+    },
+    {
+      "module": "physics",
+      "name": "px_roulette",
+      "kind": "function"
+    },
+    {
+      "module": "physics",
+      "name": "px_config",
+      "kind": "function"
+    },
+    {
+      "module": "physics",
+      "name": "px_pose",
+      "kind": "function"
+    },
+    {
+      "module": "physics",
+      "name": "px_target",
+      "kind": "function"
+    },
+    {
+      "module": "physics",
+      "name": "px_remove_joint",
+      "kind": "function"
+    },
+    {
+      "module": "physics",
+      "name": "px_fixed_joint",
+      "kind": "function"
+    },
+    {
+      "module": "physics",
+      "name": "px_sphere",
+      "kind": "function"
+    },
+    {
+      "module": "physics",
+      "name": "px_velocity",
+      "kind": "function"
+    },
+    {
+      "module": "physics",
+      "name": "px_remove",
+      "kind": "function"
+    },
+    {
+      "module": "physics",
+      "name": "px_angular_x",
+      "kind": "function"
+    },
+    {
+      "module": "physics",
+      "name": "px_step",
+      "kind": "function"
+    },
+    {
+      "module": "physics",
+      "name": "px_impulse",
+      "kind": "function"
+    }
+  ],
+  "exports": [
+    {
+      "name": "memory",
+      "kind": "memory"
+    },
+    {
+      "name": "machine_init",
+      "kind": "function"
+    },
+    {
+      "name": "machine_word",
+      "kind": "function"
+    },
+    {
+      "name": "machine_update",
+      "kind": "function"
+    },
+    {
+      "name": "machine_drop",
+      "kind": "function"
+    },
+    {
+      "name": "machine_claw",
+      "kind": "function"
+    },
+    {
+      "name": "machine_spin",
+      "kind": "function"
+    },
+    {
+      "name": "machine_skill_stop",
+      "kind": "function"
+    },
+    {
+      "name": "machine_tilt",
+      "kind": "function"
+    },
+    {
+      "name": "machine_try_tilt",
+      "kind": "function"
+    },
+    {
+      "name": "machine_try_skill_stop",
+      "kind": "function"
+    },
+    {
+      "name": "machine_collections",
+      "kind": "function"
+    },
+    {
+      "name": "machine_state",
+      "kind": "function"
+    },
+    {
+      "name": "machine_state_size",
+      "kind": "function"
+    },
+    {
+      "name": "machine_poses",
+      "kind": "function"
+    },
+    {
+      "name": "machine_pose_count",
+      "kind": "function"
+    },
+    {
+      "name": "machine_dispose",
+      "kind": "function"
+    },
+    {
+      "name": "__indirect_function_table",
+      "kind": "table"
+    },
+    {
+      "name": "_initialize",
+      "kind": "function"
+    },
+    {
+      "name": "setThrew",
+      "kind": "function"
+    },
+    {
+      "name": "_emscripten_stack_restore",
+      "kind": "function"
+    },
+    {
+      "name": "emscripten_stack_get_current",
+      "kind": "function"
+    }
+  ],
+  "originalCode": true,
+  "unityOrDecompiledCode": false,
+  "variant": "coin-pusher-deluxe",
+  "maxPhysicalItems": 500
+}

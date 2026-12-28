@@ -1,0 +1,98 @@
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const os=require('node:os');
+
+(async()=>{
+ const base=process.env.KR_TEST_URL||'http://localhost:3000';
+ assert.ok(['localhost','127.0.0.1'].includes(new URL(base).hostname),'This controlled gameplay test must never run on production');
+ const output=path.join(os.tmpdir(),'keyboardrage-arcade-qa');fs.mkdirSync(output,{recursive:true});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:!process.env.DISPLAY,args:['--no-sandbox','--ignore-gpu-blocklist']});
+ try{
+  const page=await browser.newPage({viewport:{width:1440,height:1000}});
+  const errors=[],requests=[],missing=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+  page.on('request',r=>{if(/\/game\/(start|finish)/.test(r.url()))requests.push(r.url());});
+  page.on('response',r=>{if(r.url().startsWith(base)&&r.status()>=400)missing.push({url:r.url(),status:r.status()});});
+  // Test-only instrumentation of the real compiled module; no debug hooks ship.
+  await page.route('**/game.js',async route=>{
+   const response=await route.fetch();let body=await response.text();
+   assert.ok(body.includes('const safeResume = () => {'));
+   body=body.replace('const safeResume = () => {','window.__arcadeGame = game; const safeResume = () => {');
+   await route.fulfill({response,body});
+  });
+  await page.addInitScript(()=>{
+   localStorage.setItem('theme','fractal-wilds-test');localStorage.setItem('WPM','40');localStorage.setItem('mode','rage');
+   localStorage.setItem('kr_session',JSON.stringify({user:{displayName:'QA local fixture'}}));localStorage.setItem('precision','97');
+  });
+  await page.goto(base+'/?arcade=1',{waitUntil:'networkidle'});
+  await page.waitForFunction(()=>window.__arcadeGame?.words.length>0);
+  assert.equal(await page.locator('#arcade-hud').isVisible(),true);
+  assert.equal(await page.evaluate(()=>window.__arcadeGame.mode),'arcade');
+  const typeWord=async(rare=false)=>{
+   const text=await page.evaluate(rare=>{const w=window.__arcadeGame.words[0];w.arcade={rare,symbol:'gem'};if(rare){w.color='#ffd875';window.__arcadeGame.updateWordTexture(w);}return w.text;},rare);
+   await page.keyboard.type(text,{delay:2});
+  };
+  await page.locator('#game').click({position:{x:400,y:300}});
+  for(let i=0;i<10;i++)await typeWord(i===3);
+  const earned=await page.evaluate(()=>window.__arcadeGame.arcade.snapshot());
+  assert.equal(earned.words,10);assert.equal(earned.combo,10);assert.ok(earned.score>100);assert.equal(earned.rareWords,1);assert.ok(earned.fever);
+  await page.evaluate(()=>{const g=window.__arcadeGame;g.words.forEach((w,i)=>{w.y=180-i*80;g.syncWordSprite(w);});});
+  await page.screenshot({path:path.join(output,'arcade-fever-desktop.png')});
+  await page.locator('#arcade-rules').click();
+  assert.equal(await page.locator('#arcade-rules-dialog').isVisible(),true);
+  assert.equal(await page.locator('#arcade-pause').isDisabled(),true);
+  assert.equal(await page.locator('#arcade-sound').isDisabled(),true);
+  const pauseBounds=await page.locator('#arcade-pause').boundingBox();
+  await page.mouse.click(pauseBounds.x+pauseBounds.width/2,pauseBounds.y+pauseBounds.height/2);
+  assert.equal(await page.evaluate(()=>window.__arcadeGame.pause),true);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'arcade-rules-close');
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'arcade-rules-close');
+  const rulesFrozen=await page.evaluate(()=>window.__arcadeGame.arcade.snapshot().feverRemainingMs);
+  await page.mouse.click(8,400);await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(()=>window.__arcadeGame.pause),true);
+  assert.equal(await page.evaluate(()=>window.__arcadeGame.arcade.snapshot().feverRemainingMs),rulesFrozen);
+  await page.locator('#arcade-rules-close').click();
+  assert.equal(await page.evaluate(()=>window.__arcadeGame.pause),false);
+  await page.locator('#game').click({position:{x:400,y:300}});
+  await page.keyboard.press('Tab');
+  const frozen=await page.evaluate(()=>window.__arcadeGame.arcade.snapshot().feverRemainingMs);
+  await page.waitForTimeout(450);
+  assert.equal(await page.evaluate(()=>window.__arcadeGame.arcade.snapshot().feverRemainingMs),frozen);
+  await page.keyboard.press('Tab');
+  const beforeTypo=await page.evaluate(()=>window.__arcadeGame.arcade.snapshot().score);
+  const wrong=await page.evaluate(()=>window.__arcadeGame.words[0].text[0]==='~'?'!':'~');
+  await page.keyboard.type(wrong);
+  assert.equal(await page.evaluate(()=>window.__arcadeGame.arcade.snapshot().combo),0);
+  assert.equal(await page.evaluate(()=>window.__arcadeGame.arcade.snapshot().score),beforeTypo);
+  await page.locator('#arcade-sound').click();
+  await page.locator('#game').click({position:{x:400,y:300}});await typeWord();
+  await page.locator('#arcade-sound').click();
+  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(200);
+  const mobile=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth}));assert.equal(mobile.width,mobile.scrollWidth);
+  await page.screenshot({path:path.join(output,'arcade-mobile.png')});
+  await page.waitForTimeout(8200);
+  assert.equal(await page.evaluate(()=>window.__arcadeGame.arcade.snapshot().fever),false,'Fever expires in active gameplay');
+  await page.evaluate(()=>window.__arcadeGame.gameOver());
+  assert.ok(await page.locator('#arcade-summary').isVisible());assert.ok(!page.url().includes('game-over'));
+  assert.equal(await page.evaluate(()=>localStorage.getItem('mode')),'rage');assert.equal(await page.evaluate(()=>localStorage.getItem('precision')),'97');
+  assert.equal(requests.length,0,'arcade never creates or publishes ranked sessions, even with a stored profile');
+  await page.screenshot({path:path.join(output,'arcade-summary.png')});
+  await page.locator('#arcade-replay').click();await page.waitForFunction(()=>window.__arcadeGame?.words.length>0 && !window.__arcadeGame.isGameOver);
+  const replay=await page.evaluate(()=>window.__arcadeGame.arcade.snapshot());assert.equal(replay.score,0);assert.equal(replay.fever,false);assert.equal(replay.slots.length,0);
+  await page.evaluate(()=>{localStorage.removeItem('kr_session');window.__arcadeGame.setMode('rage');window.__arcadeGame.resumeGame();});
+  await page.waitForFunction(()=>window.__arcadeGame.words.length>0);
+  assert.equal(await page.locator('#arcade-hud').isVisible(),false);
+  const classicWord=await page.evaluate(()=>window.__arcadeGame.words[0].text);
+  await page.locator('#game').click({position:{x:200,y:200}});await page.keyboard.type(classicWord,{delay:2});
+  assert.equal(await page.evaluate(()=>window.__arcadeGame.score),1,'classic remains one point per word');
+  const report={earned,replay,mobile,errors,requests,missing,output};
+  fs.writeFileSync(path.join(output,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
+  assert.equal(errors.length,0);
+  assert.equal(missing.length,0);
+  assert.equal(requests.length,0);
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exit(1);});

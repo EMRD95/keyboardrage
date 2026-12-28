@@ -1,0 +1,383 @@
+{
+  "topLevelTestsPassed": 126,
+  "topLevelTestsFailed": 0,
+  "browser": {
+    "output": "/home/ubu/.hermes/cache/scratch/keyboardrage-physx-native-qa",
+    "errors": [],
+    "missing": [],
+    "wasm": [
+      "http://127.0.0.1:3000/node_modules/physx-js-webidl/physx-js-webidl.wasm",
+      "http://127.0.0.1:3000/native/pusher-machine.wasm"
+    ],
+    "ranked": [],
+    "initial": {
+      "time": 1.1499996185302734,
+      "pusherZ": -0.8865886330604553,
+      "coins": 81,
+      "collected": 0,
+      "lost": 0,
+      "clawPhase": 0,
+      "wheelPhase": 0,
+      "wheelAngle": 0,
+      "clawX": -1.5499999523162842,
+      "clawY": 4,
+      "clawZ": -2.5,
+      "clawGrip": 0,
+      "slotA": 0,
+      "slotB": 0,
+      "slotC": 0,
+      "slotPhase": 0,
+      "snake": 0,
+      "safeMask": 0,
+      "vaultOpen": 0,
+      "barrier": 0,
+      "towerPending": 0,
+      "clawQueued": 0,
+      "spinQueued": 0,
+      "coinPending": 0,
+      "bonus": 0,
+      "version": 1,
+      "skillStop": 0,
+      "tiltCooldown": 0,
+      "skillCooldown": 0
+    },
+    "untouched": {
+      "time": 12.283317565917969,
+      "pusherZ": -1.6818171739578247,
+      "coins": 81,
+      "collected": 0,
+      "lost": 0,
+      "clawPhase": 0,
+      "wheelPhase": 0,
+      "wheelAngle": 0,
+      "clawX": -1.5499999523162842,
+      "clawY": 4,
+      "clawZ": -2.5,
+      "clawGrip": 0,
+      "slotA": 0,
+      "slotB": 0,
+      "slotC": 0,
+      "slotPhase": 0,
+      "snake": 0,
+      "safeMask": 0,
+      "vaultOpen": 0,
+      "barrier": 0,
+      "towerPending": 0,
+      "clawQueued": 0,
+      "spinQueued": 0,
+      "coinPending": 0,
+      "bonus": 0,
+      "version": 1,
+      "skillStop": 0,
+      "tiltCooldown": 0,
+      "skillCooldown": 0
+    },
+    "compiledCIdentity": {
+      "actual": "26bd6fef35afd09091f666645e2aede19886c1cc544eb9675d08384e274ed41d",
+      "manifest": "26bd6fef35afd09091f666645e2aede19886c1cc544eb9675d08384e274ed41d"
+    },
+    "afterSilver": {
+      "time": 17.333240509033203,
+      "pusherZ": -0.7000876665115356,
+      "coins": 82,
+      "collected": 0,
+      "lost": 0,
+      "clawPhase": 1,
+      "wheelPhase": 0,
+      "wheelAngle": 0,
+      "clawX": -1.5499999523162842,
+      "clawY": 4,
+      "clawZ": -2.5,
+      "clawGrip": 0,
+      "slotA": 0,
+      "slotB": 0,
+      "slotC": 0,
+      "slotPhase": 0,
+      "snake": 0,
+      "safeMask": 0,
+      "vaultOpen": 0,
+      "barrier": 0,
+      "towerPending": 0,
+      "clawQueued": 0,
+      "spinQueued": 0,
+      "coinPending": 0,
+      "bonus": 0,
+      "version": 1,
+      "skillStop": 0,
+      "tiltCooldown": 0,
+      "skillCooldown": 0
+    },
+    "afterGold": {
+      "time": 21.433177947998047,
+      "pusherZ": -0.6096069812774658,
+      "coins": 82,
+      "collected": 0,
+      "lost": 0,
+      "clawPhase": 5,
+      "wheelPhase": 1,
+      "wheelAngle": 1.4131436347961426,
+      "clawX": -1.1964341402053833,
+      "clawY": 4,
+      "clawZ": -1.7814630270004272,
+      "clawGrip": 0.9999954700469971,
+      "slotA": 0,
+      "slotB": 0,
+      "slotC": 0,
+      "slotPhase": 0,
+      "snake": 0,
+      "safeMask": 0,
+      "vaultOpen": 0,
+      "barrier": 0,
+      "towerPending": 0,
+      "clawQueued": 0,
+      "spinQueued": 0,
+      "coinPending": 0,
+      "bonus": 0,
+      "version": 1,
+      "skillStop": 0,
+      "tiltCooldown": 0,
+      "skillCooldown": 0
+    },
+    "typing": {
+      "wallet": 30,
+      "cleanProgress": 0,
+      "silverProgress": 0,
+      "goldProgress": 0,
+      "words": 11,
+      "cleanWords": 9,
+      "totalCollected": 0,
+      "totalSpent": 1,
+      "bonusCount": 2,
+      "lastRefill": 1794522988436,
+      "slots": [],
+      "lastEvent": "Gold bonus: spin queued"
+    },
+    "completedMechanisms": {
+      "time": 30.41637420654297,
+      "pusherZ": -0.4944579601287842,
+      "coins": 89,
+      "collected": 0,
+      "lost": 0,
+      "clawPhase": 0,
+      "wheelPhase": 0,
+      "wheelAngle": -0.3522951304912567,
+      "clawX": -1.5493489503860474,
+      "clawY": 4,
+      "clawZ": -2.4986772537231445,
+      "clawGrip": 0,
+      "slotA": 0,
+      "slotB": 0,
+      "slotC": 0,
+      "slotPhase": 0,
+      "snake": 0,
+      "safeMask": 0,
+      "vaultOpen": 0,
+      "barrier": 0,
+      "towerPending": 0,
+      "clawQueued": 0,
+      "spinQueued": 0,
+      "coinPending": 0,
+      "bonus": 1,
+      "version": 1,
+      "skillStop": 0,
+      "tiltCooldown": 0,
+      "skillCooldown": 0
+    },
+    "finiteBodies": true,
+    "mobile": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 844
+    },
+    "rankedDuringPusher": [],
+    "classicReturn": {
+      "scoredOne": true,
+      "backgroundFrozen": true,
+      "language": "french"
+    },
+    "themeReentry": true
+  },
+  "resilience": {
+    "errors": [],
+    "expectedInjectedFailures": 1,
+    "retryPreservedEarnedClaw": true,
+    "keyboardControls": true,
+    "mobileQueuedControl": true,
+    "restartAndThemeCreditRetention": true
+  },
+  "nativeBuild": {
+    "source": "native/coin-pusher/machine.c",
+    "sourceSha256": "30048f8150b429d7c0d544c4db4fed9554d80a3bf2f2ffb9c24cf640df72dfb3",
+    "wasmSha256": "26bd6fef35afd09091f666645e2aede19886c1cc544eb9675d08384e274ed41d",
+    "wasmBytes": 17636,
+    "compiler": "emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 7.0.0 (777e6e5db7b4990bcaeb1b9998ed642cc84e6629)",
+    "imports": [
+      {
+        "module": "physics",
+        "name": "px_init",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_box",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_coin",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_place",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_config",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_pose",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_target",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_remove_joint",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_fixed_joint",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_velocity",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_angular_z",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_step",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_impulse",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_remove",
+        "kind": "function"
+      }
+    ],
+    "exports": [
+      {
+        "name": "memory",
+        "kind": "memory"
+      },
+      {
+        "name": "machine_init",
+        "kind": "function"
+      },
+      {
+        "name": "machine_update",
+        "kind": "function"
+      },
+      {
+        "name": "machine_drop",
+        "kind": "function"
+      },
+      {
+        "name": "machine_claw",
+        "kind": "function"
+      },
+      {
+        "name": "machine_spin",
+        "kind": "function"
+      },
+      {
+        "name": "machine_skill_stop",
+        "kind": "function"
+      },
+      {
+        "name": "machine_tilt",
+        "kind": "function"
+      },
+      {
+        "name": "machine_try_tilt",
+        "kind": "function"
+      },
+      {
+        "name": "machine_try_skill_stop",
+        "kind": "function"
+      },
+      {
+        "name": "machine_collections",
+        "kind": "function"
+      },
+      {
+        "name": "machine_state",
+        "kind": "function"
+      },
+      {
+        "name": "machine_poses",
+        "kind": "function"
+      },
+      {
+        "name": "machine_pose_count",
+        "kind": "function"
+      },
+      {
+        "name": "machine_dispose",
+        "kind": "function"
+      },
+      {
+        "name": "__indirect_function_table",
+        "kind": "table"
+      },
+      {
+        "name": "_initialize",
+        "kind": "function"
+      },
+      {
+        "name": "setThrew",
+        "kind": "function"
+      },
+      {
+        "name": "_emscripten_stack_restore",
+        "kind": "function"
+      },
+      {
+        "name": "emscripten_stack_get_current",
+        "kind": "function"
+      }
+    ],
+    "originalCode": true,
+    "unityOrDecompiledCode": false
+  },
+  "captures": [
+    "docs/physx-captures/native-load-error.png",
+    "docs/physx-captures/keyboardrage-physx-mobile.png",
+    "docs/physx-captures/keyboardrage-physx-desktop.png"
+  ],
+  "independentReviews": {
+    "specCompliance": "PASS, all prior important findings resolved",
+    "codeQuality": "PASS, no introduced critical or important security/logic findings",
+    "nonBlockingSuggestion": "Extend native construction/runtime exception fault-injection coverage"
+  },
+  "scope": "local prototype; no trajectory parity, natural odds calibration, persisted board or production security assurance"
+}

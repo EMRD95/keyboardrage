@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KeyboardRage Brand Asset Brainstorm</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink:#050407; --surface:#0b0a10; --card:#121018; --ivory:#f4ead7; --muted:#9b927f;
+      --brass:#b88746; --rage:#e31b3d; --line:rgba(244,234,215,.16); --cyan:#70f6ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, sans-serif;
+      background:
+        radial-gradient(circle at 18% 0%, rgba(227,27,61,.18), transparent 30%),
+        radial-gradient(circle at 90% 12%, rgba(112,246,255,.10), transparent 30%),
+        linear-gradient(135deg, var(--ink), #0d0b12 58%, #030304);
+      color: var(--ivory);
+      min-height: 100vh;
+    }
+    header { max-width: 1280px; margin: 0 auto; padding: 54px 28px 22px; }
+    .eyebrow { color: var(--brass); text-transform: uppercase; letter-spacing: .26em; font-size: 12px; font-weight: 800; }
+    h1 { font-family: Georgia, 'Times New Roman', serif; font-size: clamp(44px, 8vw, 104px); line-height: .88; letter-spacing: -.07em; margin: 12px 0 14px; }
+    p { color: var(--muted); line-height: 1.6; max-width: 850px; }
+    main { max-width: 1280px; margin: 0 auto; padding: 0 28px 64px; }
+    .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 20px; }
+    .card {
+      grid-column: span 6;
+      border: 1px solid var(--line);
+      border-radius: 26px;
+      background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(0,0,0,.28));
+      box-shadow: 0 22px 70px rgba(0,0,0,.34);
+      overflow: hidden;
+    }
+    .card.wide { grid-column: span 12; }
+    .asset { display: grid; place-items: center; min-height: 320px; padding: 24px; background: #07060a; }
+    .asset img { width: 100%; height: auto; max-height: 420px; object-fit: contain; }
+    .asset.icon img { max-width: 260px; }
+    .meta { padding: 20px 22px 24px; border-top: 1px solid var(--line); }
+    h2 { font-size: 20px; margin: 0 0 8px; letter-spacing: -.03em; }
+    .tag { display:inline-flex; align-items:center; border:1px solid rgba(184,135,70,.42); color:var(--brass); border-radius:999px; padding:5px 9px; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; margin-right:6px; }
+    .swatches { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; }
+    .swatch { width:60px; height:60px; border-radius:15px; border:1px solid rgba(244,234,215,.20); display:grid; place-items:end center; padding:5px; font-size:10px; color:#fff; text-shadow:0 1px 4px #000; }
+    pre { white-space: pre-wrap; background: rgba(0,0,0,.42); border: 1px solid var(--line); border-radius: 18px; padding: 18px; color: #d9cfbd; overflow:auto; }
+    @media (max-width: 860px) { .card, .card.wide { grid-column: span 12; } header { padding-top:34px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">KeyboardRage / logo brainstorm</div>
+    <h1>Modern game. Old typing soul.</h1>
+    <p>The stable brand mark should be dark, ivory, brass, and rage-red. Let the Three.js themes be psychedelic; keep the logo as a traditional anchor with a modern arcade edge.</p>
+  </header>
+  <main>
+    <section class="grid">
+      <article class="card wide">
+        <div class="asset"><img src="01-keycap-crest-og-card.svg" alt="Keycap crest OG card concept"></div>
+        <div class="meta"><span class="tag">OG / Hero</span><span class="tag">strong-fit</span><h2>01 — Keycap Crest</h2><p>Best for social preview, README banner, or landing hero. Keeps the old dark-keyboard atmosphere but adds a brandable keycap crest and disciplined color.</p></div>
+      </article>
+      <article class="card">
+        <div class="asset icon"><img src="02-kr-monogram-brandmark.svg" alt="KR monogram brandmark"></div>
+        <div class="meta"><span class="tag">Header mark</span><span class="tag">recommended</span><h2>02 — KR Monogram</h2><p>Most direct replacement for the rainbow upper-left mark. Compact, readable, non-rainbow, and can still glow with theme colors if needed.</p></div>
+      </article>
+      <article class="card">
+        <div class="asset"><img src="03-wordmark-modern-tradition.svg" alt="KeyboardRage wordmark"></div>
+        <div class="meta"><span class="tag">Wordmark</span><span class="tag">modern + tradition</span><h2>03 — Wordmark Lockup</h2><p>Use for About/FAQ/landing headers or a redesigned `logo.png`. Traditional serif title, modern monogram, red cursor retained.</p></div>
+      </article>
+      <article class="card">
+        <div class="asset icon"><img src="04-favicon-mask.svg" alt="Favicon mask"></div>
+        <div class="meta"><span class="tag">favicon</span><span class="tag">simple</span><h2>04 — Favicon Mask</h2><p>A reduced mark for tiny sizes, app icons, monochrome embossing, and masks. Fewer details survive better at 16–32px.</p></div>
+      </article>
+      <article class="card">
+        <div class="asset icon"><img src="05-score-seal-badge.svg" alt="Score seal badge"></div>
+        <div class="meta"><span class="tag">achievement</span><span class="tag">tradition</span><h2>05 — Score Seal Badge</h2><p>Could become the visual language for clean runs, milestones, or seasonal certificates: a traditional seal with a typing-game core.</p></div>
+      </article>
+      <article class="card wide">
+        <div class="meta">
+          <span class="tag">Palette</span><span class="tag">no rainbow logo</span>
+          <h2>Suggested palette</h2>
+          <div class="swatches">
+            <div class="swatch" style="background:#050407">ink</div><div class="swatch" style="background:#17151d">graphite</div><div class="swatch" style="background:#f4ead7;color:#111;text-shadow:none">ivory</div><div class="swatch" style="background:#b88746">brass</div><div class="swatch" style="background:#e31b3d">rage</div><div class="swatch" style="background:#70f6ff;color:#001;text-shadow:none">cyan</div>
+          </div>
+          <p>Use cyan/violet only as environmental glow. The logo itself should mostly stay ink/ivory/brass/red.</p>
+          <pre>Primary header mark = 02-kr-monogram-brandmark.svg
+Primary wordmark/social direction = 03-wordmark-modern-tradition.svg
+OG/Twitter card direction = 01-keycap-crest-og-card.svg</pre>
+        </div>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

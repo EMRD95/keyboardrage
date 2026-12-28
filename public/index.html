@@ -25,6 +25,9 @@
     <link rel="stylesheet" href="fonts/inter.css">
     <link rel="stylesheet" href="fonts/roboto.css">
     <link rel="stylesheet" type="text/css" href="styles.css">
+    <link rel="stylesheet" href="arcade.css">
+    <link rel="stylesheet" href="coin-pusher.css">
+    <link rel="stylesheet" href="koi-rush.css">
     <script type="importmap">
       {
         "imports": {
@@ -74,6 +77,10 @@
                 <span id="theme-loader-text">Loading theme…</span>
               </div>
             </div>
+            <div id="theme-load-error" class="theme-load-error" role="alert" hidden>
+              <span id="theme-load-error-text">The theme could not load. Earned actions are waiting.</span>
+              <button id="theme-retry" type="button">Retry theme</button>
+            </div>
             <div id="game-overlay">
               <p>Game Over! Final Score: <span id="final-score"></span></p>
               <button id="play-again">Play Again</button>
@@ -83,7 +90,10 @@
           <div class="game-footer">
             <p id="score" class="score-card">Score <span id="current-score">0</span></p>
             <p class="model-card">Manual WPM model preserved: words fall from <code>(WPM × 20) ÷ 60 ÷ 60 ÷ averageChars</code>.</p>
-            <p class="hint-card">Type the first falling word. Tab pauses. Space is shown as <strong>⎵</strong>.</p>
+            <p class="hint-card">
+              <span class="default-hint">Type the first falling word. Tab pauses. Space is shown as <strong>⎵</strong>.</span>
+              <span class="koi-hint">Type the marked word, then <strong>space ⎵</strong>. A typo costs 3 coins. Retype from the start.</span>
+            </p>
           </div>
 
           <div id="capsLockIndicator" style="display:none;">CAPS LOCK IS ON</div>
@@ -148,7 +158,17 @@
           <input type="text" id="player-name" required minlength="3" maxlength="30" pattern=".{3,}" placeholder="Player name">
         </div>
 
-        <button id="settings-button" type="button">Settings</button>
+        <div id="koi-pace" aria-label="Adaptive typing speed">
+          <span class="koi-rate"><strong id="koi-wpm">0</strong> WPM</span>
+          <span id="koi-sprint" role="progressbar" aria-label="Clean sprint" aria-valuemin="0" aria-valuemax="15" aria-valuenow="0"></span>
+          <div id="koi-result" role="status" aria-live="polite"></div>
+        </div>
+        <button id="koi-sound" class="koi-sound" type="button" aria-label="Coin sounds" aria-pressed="false" title="Coin sounds">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="muted" d="m16 10 5 5m0-5-5 5"/><path class="loud" d="M16 9q3 3 0 6m3-9q6 6 0 12"/>
+          </svg>
+        </button>
+        <button id="settings-button" type="button" aria-label="Settings">Settings</button>
         <div id="settings-menu" class="settings-card" style="display: none">
           <div id="settings-container" class="control-group">
             <label for="language" title="Change language">Language</label>
@@ -180,6 +200,7 @@
               <option value="rage" title="Typo increases word speed">Rage Mode 🛈</option>
               <option value="precision" title="Word resets on typo">Precision Mode 🛈</option>
               <option value="fast" title="Game continues despite typos">Fast Mode 🛈</option>
+              <option value="arcade" title="Combos, rare words, Fever. Local scores only.">Arcade · Test</option>
             </select>
           </div>
 
@@ -195,6 +216,32 @@
             <select id="theme" name="theme">
               <!-- options filled from themes/registry.ts -->
             </select>
+          </div>
+
+          <div id="koi-rules" class="control-group">
+            <label>Koi Rush · Precision</label>
+            <small>Choose any word language in Settings. The stream follows your speed. Type the marked word and space. Tab pauses.</small>
+            <small><b>Bank</b> · Start with 20 tokens. A clean play costs 2, with free play at zero. Typo: −3 and retype from the start for no drops. Miss: −5. The bank never goes negative.</small>
+            <small><b>Returns</b> · Only the jade center chute (34% of the lip) pays. The red gutters and both sides go to the house. Brass pays 1, jade 3, ruby 5, Koi 25. Session tokens only, no cash value.</small>
+            <small><b>Chain</b> · White, teal and gold words feed 1, 2 and 4 coins. Every 3 clean words launch a ball, 10 spin the wheel, 15 tip one tower onto the deck and build a new one in eight rings of five coins. Every fifth at 40+ WPM adds one drop per speed tier and doubles base drops for 8s.</small>
+            <small><b>15s sprint</b> · The fill behind your word shows time, its color shows live speed. Each notch is 2.5s. Keep every split at 85% of your target and average the full target. A typo, miss or 1.8s gap breaks the sprint. Only your best qualifying tier pays, including one Koi in the feed at 100+.</small>
+            <table><thead><tr><th>WPM</th><th>Drops</th><th>Spins</th><th>Balls</th><th>Towers</th></tr></thead>
+            <tbody><tr><td>40</td><td>4</td><td>1</td><td>1</td><td>0</td></tr>
+            <tr><td>70</td><td>8</td><td>1</td><td>2</td><td>0</td></tr>
+            <tr><td>100</td><td>12</td><td>1</td><td>3</td><td>0</td></tr>
+            <tr><td>130</td><td>18</td><td>2</td><td>4</td><td>0</td></tr>
+            <tr><td>160</td><td>26</td><td>2</td><td>5</td><td>1</td></tr>
+            <tr><td>200</td><td>36</td><td>3</td><td>6</td><td>1</td></tr></tbody></table>
+            <small><b>Pinball</b> · Correct keys flip the bats. Six returns build a tower. Center lane: a spin. Side lanes: 3 drops.</small>
+            <small><b>Prize wheel</b> · The fish feeds a Koi worth 25, the stack builds a tower, the silver ball launches pinball and the three coins feed 3 drops. Five red chevrons out of eight pockets pay nothing. The wheel has no drops or spins: its Koi and ball feed the bank, its stack builds a tower. The ball decides where it lands.</small>
+          </div>
+          <div id="pusher-machine-controls" class="control-group" hidden>
+            <label>Machine controls</label>
+            <div class="pusher-manual-buttons">
+              <button id="pusher-tilt" type="button" title="Queue a physical tilt impulse, Page Up while playing">Tilt</button>
+              <button id="pusher-clutch" type="button" title="Queue a two-second motor stop, Page Down while playing">Clutch · 2s</button>
+            </div>
+            <small id="pusher-machine-control-status" role="status">Queued controls run after resuming. Keyboard: Page Up / Page Down.</small>
           </div>
 
           <div id="custom-yt-container" class="control-group">

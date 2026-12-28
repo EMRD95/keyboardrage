@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="500" viewBox="0 0 1600 500" role="img" aria-labelledby="title desc">
+  <title id="title">KeyboardRage modern-traditional wordmark concept</title>
+  <desc id="desc">Horizontal KeyboardRage wordmark mixing editorial serif tradition, precise modern spacing, and a red terminal cursor.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#08070a"/>
+      <stop offset="1" stop-color="#111018"/>
+    </linearGradient>
+    <filter id="glow">
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#e31b3d" flood-opacity="0.32"/>
+    </filter>
+  </defs>
+  <rect width="1600" height="500" fill="url(#bg)" rx="44"/>
+  <path d="M72 390H1518" stroke="#f4ead7" stroke-opacity="0.08"/>
+  <path d="M72 112H1518" stroke="#f4ead7" stroke-opacity="0.06"/>
+  <g transform="translate(84 120)">
+    <rect x="0" y="0" width="158" height="158" rx="40" fill="#08070a" stroke="#b88746" stroke-width="4"/>
+    <path d="M28 114V39M48 77l62-39M50 78l65 41" stroke="#f4ead7" stroke-width="20" stroke-linecap="square" stroke-linejoin="miter" fill="none"/>
+    <path d="M107 114V40h28c24 0 38 12 38 30s-14 30-39 30h-15M132 100l43 24" stroke="#f4ead7" stroke-width="16" stroke-linecap="square" stroke-linejoin="miter" fill="none" transform="translate(-16 0)"/>
+    <rect x="45" y="127" width="70" height="7" fill="#e31b3d"/>
+  </g>
+  <g transform="translate(292 145)">
+    <text x="0" y="0" dominant-baseline="hanging" fill="#f4ead7" font-family="Georgia, 'Times New Roman', serif" font-size="122" letter-spacing="-8">Keyboard</text>
+    <text x="545" y="0" dominant-baseline="hanging" fill="#f4ead7" font-family="Georgia, 'Times New Roman', serif" font-size="122" font-weight="700" letter-spacing="-9">Rage</text>
+    <rect x="890" y="122" width="182" height="8" rx="3" fill="#e31b3d" filter="url(#glow)"/>
+    <text x="2" y="178" fill="#b88746" font-family="Inter, system-ui, sans-serif" font-size="27" font-weight="800" letter-spacing="12">TYPE BEFORE THE DROP</text>
+    <text x="607" y="178" fill="#8a8170" font-family="Inter, system-ui, sans-serif" font-size="25" font-weight="650" letter-spacing="7">ARCADE_TYPING_GAME</text>
+    <rect x="980" y="154" width="13" height="33" fill="#e31b3d"/>
+  </g>
+</svg>

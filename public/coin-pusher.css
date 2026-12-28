@@ -1,0 +1,26 @@
+/* Coin Pusher is an existing-game background, never a second interface. */
+.coin-pusher-background{position:fixed;inset:0;width:100vw;height:100dvh;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 42%,#25344e,#081221 65%,#030711)}
+.coin-pusher-background[hidden]{display:none!important}
+.coin-pusher-background canvas{display:block;width:100%;height:100%}
+body[data-theme="coin-pusher"]{--accent:#ffd26f;--accent-2:#a5f5d5}
+body[data-theme="coin-pusher"] #overlay,body[data-theme="coin-pusher"] .stage-grid,body[data-theme="coin-pusher"] .stage-vignette,body[data-theme="coin-pusher"] .game-stage::before,body[data-theme="coin-pusher"] .game-stage::after{opacity:0!important}
+body[data-theme="coin-pusher"] .three-canvas{z-index:3!important;background:transparent!important}
+body[data-theme="coin-pusher"] .control-group:has(#language),body[data-theme="coin-pusher"] .control-group:has(#frequency-limit),body[data-theme="coin-pusher"] .control-group:has(#semantic-search){display:none!important}
+/* Progress, reserve and rewards are textures on the actual cabinet. */
+body[data-theme="coin-pusher"] .model-card{display:none!important}
+#pusher-machine-controls[hidden],.theme-load-error[hidden]{display:none!important}
+.pusher-manual-buttons{display:flex;gap:.5rem}
+.pusher-manual-buttons button{flex:1;min-height:36px;border:1px solid var(--accent,#a5f5d5);border-radius:6px;background:#101820;color:#edf4f4;cursor:pointer;font:inherit}
+#pusher-machine-control-status{font-size:.75rem;line-height:1.4;opacity:.85}
+.theme-load-error{position:absolute;z-index:70;left:1rem;right:1rem;bottom:calc(env(safe-area-inset-bottom,0px) + 5rem);display:flex;align-items:center;justify-content:center;gap:1rem;padding:.85rem;background:#211719;border:1px solid #e86a6a;border-radius:8px;color:#fff0ed;font-size:.9rem;pointer-events:auto}
+.theme-load-error button{flex-shrink:0;padding:.5rem .75rem;cursor:pointer;border-radius:5px;background:#f5eeee;color:#211719;border:0;font:inherit}
+@media(max-width:480px){.theme-load-error{flex-direction:column;gap:.5rem}}
+/* Independent second cabinet; the approved original theme keeps its own policy. */
+body[data-theme="coin-pusher-deluxe"]{--accent:#f45c65;--accent-2:#e8ddd2}
+body[data-theme="coin-pusher-deluxe"] .coin-pusher-background{background:radial-gradient(ellipse at 50% 42%,#30252b,#110f15 65%,#050508)}
+body[data-theme="coin-pusher-deluxe"] #overlay,body[data-theme="coin-pusher-deluxe"] .stage-grid,body[data-theme="coin-pusher-deluxe"] .stage-vignette,body[data-theme="coin-pusher-deluxe"] .game-stage::before,body[data-theme="coin-pusher-deluxe"] .game-stage::after{opacity:0!important}
+body[data-theme="coin-pusher-deluxe"] .three-canvas{z-index:3!important;background:transparent!important}
+body[data-theme="coin-pusher-deluxe"] .control-group:has(#frequency-limit),body[data-theme="coin-pusher-deluxe"] .control-group:has(#semantic-search){display:none!important}
+body[data-theme="coin-pusher-deluxe"] .model-card{display:none!important}
+body[data-theme="coin-pusher-deluxe"] .kr-menu[data-select-id="language"] .kr-option:not([data-value="english"]):not([data-value="french"]){display:none!important}
+

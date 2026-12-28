@@ -1,0 +1,90 @@
+{
+  "browser": "155.0.8059.84",
+  "fixture": "Local, separate fresh boards. 12 clean four-letter words plus spaces over 9 s at 80 WPM, one key every 150 ms. Runtime CPU includes native readback, not GPU time. Game CPU includes renderer submission, not key callbacks.",
+  "runs": [
+    {
+      "theme": "coin-pusher",
+      "gpu": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)",
+      "viewport": [
+        1440,
+        900
+      ],
+      "dpr": 1,
+      "score": 12,
+      "wpm": 80,
+      "frameMs": {
+        "samples": 540,
+        "mean": 16.665925925925904,
+        "p95": 16.799999999999272
+      },
+      "simulationMs": {
+        "samples": 541,
+        "mean": 0.41460258765714225,
+        "p95": 0.7999999970197678
+      },
+      "gameMs": {
+        "samples": 541,
+        "mean": 1.545471349273173,
+        "p95": 2.1999999955296516
+      },
+      "canvases": 2,
+      "finalBodies": 82
+    },
+    {
+      "theme": "coin-pusher-deluxe",
+      "gpu": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)",
+      "viewport": [
+        1440,
+        900
+      ],
+      "dpr": 1,
+      "score": 12,
+      "wpm": 80,
+      "frameMs": {
+        "samples": 540,
+        "mean": 16.6661111111111,
+        "p95": 16.700000000000728
+      },
+      "simulationMs": {
+        "samples": 541,
+        "mean": 2.56894639554449,
+        "p95": 3.6999999955296516
+      },
+      "gameMs": {
+        "samples": 541,
+        "mean": 3.7266173751924923,
+        "p95": 5.199999995529652
+      },
+      "canvases": 2,
+      "finalBodies": 235
+    },
+    {
+      "theme": "koi-rush",
+      "gpu": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)",
+      "viewport": [
+        1440,
+        900
+      ],
+      "dpr": 1,
+      "score": 12,
+      "wpm": 80,
+      "frameMs": {
+        "samples": 540,
+        "mean": 16.665925925925922,
+        "p95": 16.799999999999272
+      },
+      "simulationMs": {
+        "samples": 541,
+        "mean": 4.3676524951420514,
+        "p95": 10.099999994039536
+      },
+      "gameMs": {
+        "samples": 541,
+        "mean": 4.760628465996873,
+        "p95": 10.5
+      },
+      "canvases": 1,
+      "finalBodies": 481
+    }
+  ]
+}

@@ -1,0 +1,685 @@
+{
+  "status": "historical_overdrive_rejected_superseded_by_reference_verification",
+  "currentReport": "reference-verification.json",
+  "tests": {
+    "passed": 153,
+    "failed": 0
+  },
+  "firstMachineUnchanged": {
+    "native/coin-pusher/machine.c": "30048f8150b429d7c0d544c4db4fed9554d80a3bf2f2ffb9c24cf640df72dfb3",
+    "public/native/pusher-machine.wasm": "26bd6fef35afd09091f666645e2aede19886c1cc544eb9675d08384e274ed41d",
+    "public/pusher-native-machine.ts": "a1813305b91becfbd3f163521c3e11e554d1065ec7cc7c45c70c5053a017eb5c"
+  },
+  "browser": {
+    "errors": [],
+    "missing": [],
+    "ranked": [],
+    "dictionaries": [
+      "/words/french/words.json",
+      "/words/french/words.json",
+      "/words/english/words.json",
+      "/words/english/words.json",
+      "/words/english/words.json",
+      "/words/english/words.json"
+    ],
+    "output": "/home/ubu/.hermes/cache/scratch/keyboardrage-deluxe-qa",
+    "start": {
+      "time": 1.233332872390747,
+      "pusherZ": -0.7991429567337036,
+      "coins": 250,
+      "collected": 0,
+      "lost": 0,
+      "clawPhase": 0,
+      "wheelPhase": 0,
+      "wheelAngle": 0.011032596230506897,
+      "clawX": -1.5499999523162842,
+      "clawY": 4,
+      "clawZ": -2.5,
+      "clawGrip": 0,
+      "slotA": 0,
+      "slotB": 0,
+      "slotC": 0,
+      "slotPhase": 0,
+      "snake": 0,
+      "safeMask": 0,
+      "vaultOpen": 0,
+      "barrier": 0,
+      "towerPending": 0,
+      "clawQueued": 0,
+      "spinQueued": 0,
+      "coinPending": 0,
+      "bonus": 0,
+      "version": 1,
+      "skillStop": 0,
+      "tiltCooldown": 0,
+      "skillCooldown": 0,
+      "hopperX": -1.1222234964370728,
+      "combo": 0,
+      "capacitor": 0,
+      "reelAngleA": 0,
+      "reelAngleB": 0,
+      "reelAngleC": 0,
+      "reelsQueued": 0,
+      "reelsActive": 0,
+      "eventCode": 0,
+      "flipperAngle": 0,
+      "overdriveTime": 0,
+      "towersBuilt": 0,
+      "wordCount": 0,
+      "pointerAngle": -0.7019716501235962,
+      "hopperTargetX": -1.1222234964370728,
+      "cleanWords": 0,
+      "reserved": 0,
+      "poolCapacity": 500,
+      "rainPending": 0,
+      "jackpotMeter": 0
+    },
+    "untouched": {
+      "time": 12.43331527709961,
+      "pusherZ": -1.5940144062042236,
+      "coins": 250,
+      "collected": 0,
+      "lost": 0,
+      "clawPhase": 0,
+      "wheelPhase": 0,
+      "wheelAngle": 0.011032596230506897,
+      "clawX": -1.5499999523162842,
+      "clawY": 4,
+      "clawZ": -2.5,
+      "clawGrip": 0,
+      "slotA": 0,
+      "slotB": 0,
+      "slotC": 0,
+      "slotPhase": 0,
+      "snake": 0,
+      "safeMask": 0,
+      "vaultOpen": 0,
+      "barrier": 0,
+      "towerPending": 0,
+      "clawQueued": 0,
+      "spinQueued": 0,
+      "coinPending": 0,
+      "bonus": 0,
+      "version": 1,
+      "skillStop": 0,
+      "tiltCooldown": 0,
+      "skillCooldown": 0,
+      "hopperX": 0.507017970085144,
+      "combo": 0,
+      "capacitor": 0,
+      "reelAngleA": 0,
+      "reelAngleB": 0,
+      "reelAngleC": 0,
+      "reelsQueued": 0,
+      "reelsActive": 0,
+      "eventCode": 0,
+      "flipperAngle": 0,
+      "overdriveTime": 0,
+      "towersBuilt": 0,
+      "wordCount": 0,
+      "pointerAngle": -0.7019716501235962,
+      "hopperTargetX": 1.3198285102844238,
+      "cleanWords": 0,
+      "reserved": 0,
+      "poolCapacity": 500,
+      "rainPending": 0,
+      "jackpotMeter": 0
+    },
+    "identity": {
+      "actual": "e5d6e0bf078fcd0f4a2e7698dc8103579310e1f21b67f71490efda5241119d5c",
+      "expected": "e5d6e0bf078fcd0f4a2e7698dc8103579310e1f21b67f71490efda5241119d5c"
+    },
+    "frenchWord": "ann\u00e9e ",
+    "french": {
+      "wallet": 31,
+      "cleanProgress": 0,
+      "silverProgress": 0,
+      "goldProgress": 0,
+      "words": 4,
+      "cleanWords": 4,
+      "totalCollected": 0,
+      "totalSpent": 0,
+      "bonusCount": 1,
+      "lastRefill": 1794530135965,
+      "slots": [],
+      "lastEvent": "Silver bonus: claw queued"
+    },
+    "twentyClean": {
+      "time": 28.54973602294922,
+      "pusherZ": -1.445969581604004,
+      "coins": 192,
+      "collected": 31,
+      "lost": 56,
+      "clawPhase": 0,
+      "wheelPhase": 0,
+      "wheelAngle": 0.011032596230506897,
+      "clawX": -1.5493489503860474,
+      "clawY": 4,
+      "clawZ": -2.4986772537231445,
+      "clawGrip": 0,
+      "slotA": 1,
+      "slotB": 1,
+      "slotC": 3,
+      "slotPhase": 8.633334159851074,
+      "snake": 0,
+      "safeMask": 0,
+      "vaultOpen": 0,
+      "barrier": 0,
+      "towerPending": 0,
+      "clawQueued": 0,
+      "spinQueued": 0,
+      "coinPending": 0,
+      "bonus": 0,
+      "version": 1,
+      "skillStop": 0,
+      "tiltCooldown": 0,
+      "skillCooldown": 0,
+      "hopperX": 0.5919399261474609,
+      "combo": 20,
+      "capacitor": 20,
+      "reelAngleA": 5.927780628204346,
+      "reelAngleB": -1.0424976348876953,
+      "reelAngleC": 0.14871004223823547,
+      "reelsQueued": 5,
+      "reelsActive": 1,
+      "eventCode": 7,
+      "flipperAngle": -0.20999982953071594,
+      "overdriveTime": 9.85000228881836,
+      "towersBuilt": 1,
+      "wordCount": 24,
+      "pointerAngle": -0.7019716501235962,
+      "hopperTargetX": -1.1430813074111938,
+      "cleanWords": 24,
+      "reserved": 0,
+      "poolCapacity": 500,
+      "rainPending": 0,
+      "jackpotMeter": 1
+    },
+    "wheelStarted": {
+      "time": 30.649703979492188,
+      "pusherZ": -1.6537268161773682,
+      "coins": 194,
+      "collected": 31,
+      "lost": 56,
+      "clawPhase": 0,
+      "wheelPhase": 1,
+      "wheelAngle": 2.5608692169189453,
+      "clawX": -1.5493489503860474,
+      "clawY": 4,
+      "clawZ": -2.4986772537231445,
+      "clawGrip": 0,
+      "slotA": 1,
+      "slotB": 1,
+      "slotC": 3,
+      "slotPhase": 6.5333356857299805,
+      "snake": 0,
+      "safeMask": 0,
+      "vaultOpen": 0,
+      "barrier": 0,
+      "towerPending": 0,
+      "clawQueued": 0,
+      "spinQueued": 0,
+      "coinPending": 0,
+      "bonus": 0,
+      "version": 1,
+      "skillStop": 0,
+      "tiltCooldown": 0,
+      "skillCooldown": 0,
+      "hopperX": -0.24672937393188477,
+      "combo": 23,
+      "capacitor": 35,
+      "reelAngleA": -2.681046962738037,
+      "reelAngleB": 5.434103965759277,
+      "reelAngleC": 5.887436389923096,
+      "reelsQueued": 5,
+      "reelsActive": 1,
+      "eventCode": 1,
+      "flipperAngle": 0,
+      "overdriveTime": 7.750027179718018,
+      "towersBuilt": 1,
+      "wordCount": 27,
+      "pointerAngle": -0.9818055033683777,
+      "hopperTargetX": -0.24672937393188477,
+      "cleanWords": 27,
+      "reserved": 0,
+      "poolCapacity": 500,
+      "rainPending": 0,
+      "jackpotMeter": 1
+    },
+    "finished": {
+      "time": 43.24951171875,
+      "pusherZ": -1.6964330673217773,
+      "coins": 206,
+      "collected": 36,
+      "lost": 57,
+      "clawPhase": 0,
+      "wheelPhase": 0,
+      "wheelAngle": 1.9766201972961426,
+      "clawX": -1.5493489503860474,
+      "clawY": 4,
+      "clawZ": -2.4986772537231445,
+      "clawGrip": 0,
+      "slotA": 1,
+      "slotB": 0,
+      "slotC": 1,
+      "slotPhase": 6.150002956390381,
+      "snake": 0,
+      "safeMask": 0,
+      "vaultOpen": 0,
+      "barrier": 0,
+      "towerPending": 0,
+      "clawQueued": 0,
+      "spinQueued": 0,
+      "coinPending": 10,
+      "bonus": 1,
+      "version": 1,
+      "skillStop": 0,
+      "tiltCooldown": 0,
+      "skillCooldown": 0,
+      "hopperX": -1.2215677499771118,
+      "combo": 0,
+      "capacitor": 35,
+      "reelAngleA": 6.266088485717773,
+      "reelAngleB": -2.1414287090301514,
+      "reelAngleC": 2.7839479446411133,
+      "reelsQueued": 4,
+      "reelsActive": 1,
+      "eventCode": 1,
+      "flipperAngle": 0,
+      "overdriveTime": 0,
+      "towersBuilt": 1,
+      "wordCount": 28,
+      "pointerAngle": -0.6303911805152893,
+      "hopperTargetX": -1.5300319194793701,
+      "cleanWords": 27,
+      "reserved": 0,
+      "poolCapacity": 500,
+      "rainPending": 10,
+      "jackpotMeter": 1
+    },
+    "motion": {
+      "hopper": 4.183211803436279,
+      "pointer": 2.200000524520874,
+      "reel": 12.543991088867188,
+      "maxPool": 250
+    },
+    "independentCabinets": true
+  },
+  "resilience": {
+    "errors": [],
+    "expectedInjectedFailures": 1,
+    "retryPreservedEarnedClaw": true,
+    "wordReceiptsAfterRetry": 3,
+    "keyboardControls": true,
+    "mobileQueuedControl": true,
+    "restartAndThemeCreditRetention": true
+  },
+  "hardware": {
+    "fixture": {
+      "type": "controlled 500-body non-overlapping stacked lower-board fixture,9 bay prizes retained; not natural occurrence/payout frequency",
+      "added": 250,
+      "population": 500,
+      "finite": true
+    },
+    "metrics": {
+      "scope": "local browser/hardware only; real existing Game RAF, not mobile FPS guarantee",
+      "viewport": [
+        1440,
+        1000
+      ],
+      "dpr": 1,
+      "gpu": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)",
+      "frameMs": {
+        "samples": 287,
+        "mean": 17.38188153310105,
+        "p95": 18.699999999999818,
+        "max": 19.199999999999818
+      },
+      "nativeUpdateMs": {
+        "samples": 288,
+        "mean": 2.310069444602252,
+        "p95": 4.699999999254942,
+        "max": 9.199999999254942
+      },
+      "pool": {
+        "start": 500,
+        "end": 476,
+        "min": 476,
+        "max": 500
+      },
+      "end": {
+        "time": 6.083357810974121,
+        "pusherZ": -0.9586194157600403,
+        "coins": 476,
+        "collected": 24,
+        "lost": 0,
+        "clawPhase": 0,
+        "wheelPhase": 0,
+        "wheelAngle": 0.011032596230506897,
+        "clawX": -1.5499999523162842,
+        "clawY": 4,
+        "clawZ": -2.5,
+        "clawGrip": 0,
+        "slotA": 0,
+        "slotB": 0,
+        "slotC": 0,
+        "slotPhase": 9.366666793823242,
+        "snake": 0,
+        "safeMask": 0,
+        "vaultOpen": 0,
+        "barrier": 0,
+        "towerPending": 0,
+        "clawQueued": 0,
+        "spinQueued": 0,
+        "coinPending": 0,
+        "bonus": 0,
+        "version": 1,
+        "skillStop": 0,
+        "tiltCooldown": 0,
+        "skillCooldown": 0,
+        "hopperX": -0.03508980572223663,
+        "combo": 0,
+        "capacitor": 0,
+        "reelAngleA": -3.6258394718170166,
+        "reelAngleB": -4.686448097229004,
+        "reelAngleC": -3.7311224937438965,
+        "reelsQueued": 3,
+        "reelsActive": 1,
+        "eventCode": 4,
+        "flipperAngle": 0,
+        "overdriveTime": 0,
+        "towersBuilt": 0,
+        "wordCount": 0,
+        "pointerAngle": -0.7019716501235962,
+        "hopperTargetX": -1.4153590202331543,
+        "cleanWords": 0,
+        "reserved": 0,
+        "poolCapacity": 500,
+        "rainPending": 0,
+        "jackpotMeter": 4
+      }
+    },
+    "errors": []
+  },
+  "software": {
+    "fixture": {
+      "type": "controlled 500-body non-overlapping stacked lower-board fixture,9 bay prizes retained; not natural occurrence/payout frequency",
+      "added": 250,
+      "population": 500,
+      "finite": true
+    },
+    "metrics": {
+      "scope": "local browser/hardware only; real existing Game RAF, not mobile FPS guarantee",
+      "viewport": [
+        1440,
+        1000
+      ],
+      "dpr": 1,
+      "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "frameMs": {
+        "samples": 68,
+        "mean": 74.26176470588234,
+        "p95": 83.39999999999964,
+        "max": 83.40000000000055
+      },
+      "nativeUpdateMs": {
+        "samples": 69,
+        "mean": 5.608695652173913,
+        "p95": 12,
+        "max": 13.300000000745058
+      },
+      "pool": {
+        "start": 500,
+        "end": 500,
+        "min": 500,
+        "max": 500
+      },
+      "end": {
+        "time": 4.550004005432129,
+        "pusherZ": -1.5822824239730835,
+        "coins": 500,
+        "collected": 0,
+        "lost": 0,
+        "clawPhase": 0,
+        "wheelPhase": 0,
+        "wheelAngle": 0.011032596230506897,
+        "clawX": -1.5499999523162842,
+        "clawY": 4,
+        "clawZ": -2.5,
+        "clawGrip": 0,
+        "slotA": 0,
+        "slotB": 0,
+        "slotC": 0,
+        "slotPhase": 0,
+        "snake": 0,
+        "safeMask": 0,
+        "vaultOpen": 0,
+        "barrier": 0,
+        "towerPending": 0,
+        "clawQueued": 0,
+        "spinQueued": 0,
+        "coinPending": 0,
+        "bonus": 0,
+        "version": 1,
+        "skillStop": 0,
+        "tiltCooldown": 0,
+        "skillCooldown": 0,
+        "hopperX": 0.8439011573791504,
+        "combo": 0,
+        "capacitor": 0,
+        "reelAngleA": 0,
+        "reelAngleB": 0,
+        "reelAngleC": 0,
+        "reelsQueued": 0,
+        "reelsActive": 0,
+        "eventCode": 1,
+        "flipperAngle": 0,
+        "overdriveTime": 0,
+        "towersBuilt": 0,
+        "wordCount": 0,
+        "pointerAngle": -0.7019716501235962,
+        "hopperTargetX": 0.12324352562427521,
+        "cleanWords": 0,
+        "reserved": 0,
+        "poolCapacity": 500,
+        "rainPending": 0,
+        "jackpotMeter": 0
+      }
+    },
+    "errors": []
+  },
+  "build": {
+    "source": "native/coin-pusher-deluxe/machine.c",
+    "sourceSha256": "f5a5ebb911a84a98faf45fded7bcf556efc0e92d188975347836cfe2fe958f09",
+    "wasmSha256": "e5d6e0bf078fcd0f4a2e7698dc8103579310e1f21b67f71490efda5241119d5c",
+    "wasmBytes": 21839,
+    "compiler": "emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 7.0.0 (777e6e5db7b4990bcaeb1b9998ed642cc84e6629)",
+    "imports": [
+      {
+        "module": "physics",
+        "name": "px_init",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_box",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_coin",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_place",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_config",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_attach_box",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_revolute",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_pose",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_target",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_remove_joint",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_fixed_joint",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_velocity",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_angular_z",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_angular_x",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_step",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_impulse",
+        "kind": "function"
+      },
+      {
+        "module": "physics",
+        "name": "px_remove",
+        "kind": "function"
+      }
+    ],
+    "exports": [
+      {
+        "name": "memory",
+        "kind": "memory"
+      },
+      {
+        "name": "machine_init",
+        "kind": "function"
+      },
+      {
+        "name": "machine_word",
+        "kind": "function"
+      },
+      {
+        "name": "machine_update",
+        "kind": "function"
+      },
+      {
+        "name": "machine_drop",
+        "kind": "function"
+      },
+      {
+        "name": "machine_claw",
+        "kind": "function"
+      },
+      {
+        "name": "machine_spin",
+        "kind": "function"
+      },
+      {
+        "name": "machine_skill_stop",
+        "kind": "function"
+      },
+      {
+        "name": "machine_tilt",
+        "kind": "function"
+      },
+      {
+        "name": "machine_try_tilt",
+        "kind": "function"
+      },
+      {
+        "name": "machine_try_skill_stop",
+        "kind": "function"
+      },
+      {
+        "name": "machine_collections",
+        "kind": "function"
+      },
+      {
+        "name": "machine_state",
+        "kind": "function"
+      },
+      {
+        "name": "machine_poses",
+        "kind": "function"
+      },
+      {
+        "name": "machine_pose_count",
+        "kind": "function"
+      },
+      {
+        "name": "machine_dispose",
+        "kind": "function"
+      },
+      {
+        "name": "__indirect_function_table",
+        "kind": "table"
+      },
+      {
+        "name": "_initialize",
+        "kind": "function"
+      },
+      {
+        "name": "setThrew",
+        "kind": "function"
+      },
+      {
+        "name": "_emscripten_stack_restore",
+        "kind": "function"
+      },
+      {
+        "name": "emscripten_stack_get_current",
+        "kind": "function"
+      }
+    ],
+    "originalCode": true,
+    "unityOrDecompiledCode": false,
+    "variant": "coin-pusher-deluxe",
+    "maxPhysicalItems": 500
+  },
+  "reviews": {
+    "spec": {"passed": true, "independentTestsPassed": 49, "delegation": "deleg_ee4e327e"},
+    "qualitySecurity": {"passed": true, "independentTestsPassed": 31, "securityConcerns": [], "logicErrors": [], "delegation": "deleg_a520bb29", "nonBlockingSuggestions": ["Defensively validate mechanical actor, compound attachment and joint creation during initialization", "Centralize or explicitly version the positional C/TypeScript snapshot ABI"]}
+  },
+  "limits": [
+    "local trusted wallet/clock",
+    "board and accepted physical work not persisted across reload",
+    "no uniform wheel odds or natural payout frequency calibration",
+    "hardware measurement is not mobile FPS guarantee"
+  ]
+}

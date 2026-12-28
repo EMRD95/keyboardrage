@@ -95,7 +95,7 @@ const CSP_DIRECTIVES = [
   "object-src 'none'",
   "form-action 'none'",
   "frame-ancestors 'none'",
-  "script-src 'self' 'unsafe-inline' https://accounts.google.com https://cdn.jsdelivr.net",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://accounts.google.com https://cdn.jsdelivr.net",
   "connect-src 'self' https://accounts.google.com https://www.googleapis.com",
   "img-src 'self' data: https://*.googleusercontent.com",
   "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com",
@@ -191,6 +191,8 @@ app.use('/themes', onlyPublicAssets, express.static(path.join(__dirname, 'themes
 app.use('/words', onlyPublicAssets, express.static(path.join(__dirname, 'words'), staticOptions));
 app.use('/galaxy', onlyPublicAssets, express.static(path.join(__dirname, 'galaxy'), staticOptions));
 app.use('/node_modules/three', onlyScriptRuntimeFiles, express.static(path.join(__dirname, 'node_modules', 'three'), staticOptions));
+app.use('/node_modules/cannon-es/dist', onlyScriptRuntimeFiles, express.static(path.join(__dirname, 'node_modules', 'cannon-es', 'dist'), staticOptions));
+app.use('/node_modules/physx-js-webidl', onlyScriptRuntimeFiles, express.static(path.join(__dirname, 'node_modules', 'physx-js-webidl'), staticOptions));
 app.use('/node_modules/chart.js/dist', onlyScriptRuntimeFiles, express.static(path.join(__dirname, 'node_modules', 'chart.js', 'dist'), staticOptions));
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 serveTopLevelFile('/favicon.ico', 'favicon.ico');

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="500" viewBox="0 0 1400 500" role="img" aria-labelledby="title desc">
+  <title id="title">KeyboardRage restrained arcade label wordmark</title>
+  <desc id="desc">Arcade cabinet label style wordmark with black surface, off-white type, and red racing stripe.</desc>
+  <defs>
+    <linearGradient id="case" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1a1a20"/>
+      <stop offset="1" stop-color="#050507"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-25%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="25" stdDeviation="25" flood-color="#000" flood-opacity=".65"/>
+    </filter>
+  </defs>
+  <rect width="1400" height="500" fill="#040406"/>
+  <g transform="translate(92 94)" filter="url(#shadow)">
+    <path d="M0 38C0 17 17 0 38 0h1140c21 0 38 17 38 38v224c0 21-17 38-38 38H38c-21 0-38-17-38-38Z" fill="url(#case)" stroke="rgba(245,241,232,.16)" stroke-width="2"/>
+    <path d="M38 42H1178M38 258H1178" stroke="#f5f1e8" stroke-opacity=".08"/>
+    <path d="M58 217H758" stroke="#ff2b4f" stroke-width="10" stroke-linecap="round"/>
+    <path d="M790 217h105" stroke="#ff2b4f" stroke-width="10" stroke-linecap="round" opacity=".45"/>
+    <text x="58" y="178" fill="#f5f1e8" font-family="Inter, Arial Black, system-ui, sans-serif" font-size="124" font-weight="950" letter-spacing="-7">KEYBOARD</text>
+    <text x="752" y="178" fill="#f5f1e8" font-family="Inter, Arial Black, system-ui, sans-serif" font-size="124" font-weight="950" letter-spacing="-9">RAGE</text>
+    <text x="64" y="248" fill="#8f909b" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="26" font-weight="800" letter-spacing="7">ARCADE TYPING / FALLING WORDS / SPEED CONTROL</text>
+    <rect x="1084" y="75" width="58" height="58" rx="12" fill="#101014" stroke="rgba(245,241,232,.16)"/>
+    <text x="1113" y="112" text-anchor="middle" fill="#f5f1e8" font-family="Inter, Arial Black, system-ui, sans-serif" font-size="24" font-weight="950" letter-spacing="-4">KR</text>
+    <rect x="1100" y="124" width="27" height="4" fill="#ff2b4f"/>
+  </g>
+</svg>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KeyboardRage Header Brandmark Mockup</title>
+  <style>
+    :root { color-scheme: dark; --accent:#9bbcff; --accent-2:#d9a7ff; --stage-glow: rgba(155,188,255,.30); --text:#f6f1e8; --muted:#9a9388; --border:rgba(255,255,255,.12); }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Inter, system-ui, sans-serif; background:radial-gradient(circle at 20% 10%, rgba(125,249,255,.12), transparent 28%), radial-gradient(circle at 80% 0%, rgba(182,132,255,.13), transparent 30%), linear-gradient(135deg, #030306 0%, #080912 50%, #030306 100%); color:var(--text); min-height:100vh; padding:44px 26px; }
+    .wrap { max-width:1180px; margin:0 auto; }
+    .note { color:var(--muted); max-width:780px; line-height:1.55; margin:0 0 22px; }
+    h1 { font-family:Georgia, 'Times New Roman', serif; font-size:clamp(36px,6vw,76px); line-height:.9; letter-spacing:-.06em; margin:0 0 14px; }
+    .hero-panel { border:1px solid rgba(255,255,255,.14); border-radius:28px; background:linear-gradient(180deg, rgba(6,8,13,.70), rgba(0,0,0,.48)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.04), 0 0 70px rgba(155,188,255,.16); padding:22px; margin:18px 0 28px; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap; }
+    .brand-block { display:flex; align-items:center; gap:16px; min-width:0; }
+    .brand-mark-old, .brand-mark-new, .brand-mark-flat, .brand-mark-seal { width:52px; height:52px; display:grid; place-items:center; flex:0 0 auto; border-radius:16px; font-weight:800; }
+    .brand-mark-old { color:#050508; background:linear-gradient(135deg, var(--accent), var(--accent-2)); letter-spacing:-.08em; box-shadow:0 0 38px var(--stage-glow); }
+    .brand-mark-new { position:relative; border-radius:13px; color:#f4ead7; background:radial-gradient(circle at 30% 18%, rgba(244,234,215,.16), transparent 34%), linear-gradient(145deg, #201b18 0%, #070609 58%, #151018 100%); border:1px solid rgba(244,234,215,.22); box-shadow:inset 0 1px 0 rgba(255,255,255,.09), inset 0 -10px 22px rgba(0,0,0,.50), 0 0 0 1px rgba(227,27,61,.18), 0 0 28px rgba(227,27,61,.22); font-family:Georgia, 'Times New Roman', serif; letter-spacing:-.12em; text-shadow:0 1px 0 #000,0 0 12px rgba(227,27,61,.35); }
+    .brand-mark-new::after { content:''; position:absolute; width:21px; height:2px; left:15px; bottom:12px; background:#e31b3d; box-shadow:0 0 12px rgba(227,27,61,.75); }
+    .brand-mark-flat { border-radius:12px; background:#08070a; border:1px solid #b88746; color:#f4ead7; font-family:Georgia, 'Times New Roman', serif; letter-spacing:-.12em; }
+    .brand-mark-seal { border-radius:50%; background:radial-gradient(circle at 35% 25%, #ff415d, #e31b3d 42%, #710d1c); color:#f4ead7; font-family:Georgia, 'Times New Roman', serif; letter-spacing:-.12em; border:1px solid rgba(244,234,215,.22); box-shadow:0 0 26px rgba(227,27,61,.22); }
+    .eyebrow { margin:0 0 6px; color:#b88746; font-size:.72rem; font-weight:800; letter-spacing:.13em; text-transform:uppercase; }
+    h2 { margin:0; letter-spacing:-.05em; line-height:.98; font-size:clamp(2rem,4vw,4.7rem); }
+    .session-pills { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+    .pill { border:1px solid var(--border); background:rgba(0,0,0,.38); border-radius:999px; color:var(--muted); padding:8px 11px; font-size:.78rem; text-transform:uppercase; letter-spacing:.08em; }
+    .pill strong { color:var(--text); margin-left:4px; }
+    .variants { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:16px; }
+    .variant { border:1px solid rgba(255,255,255,.12); background:rgba(0,0,0,.32); border-radius:20px; padding:18px; }
+    .variant .brand-block { margin-bottom:14px; }
+    .variant h3 { margin:0 0 6px; font-size:18px; }
+    .variant p { color:var(--muted); line-height:1.5; margin:0; font-size:14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Upper-left `KR` should become a crest, not a candy tile.</h1>
+    <p class="note">This mockup keeps the current topbar structure from `public/index.html`, but tests non-rainbow brand marks that feel more traditional and still fit the modern Three.js shell.</p>
+
+    <section class="hero-panel" aria-label="Recommended topbar mockup">
+      <header class="topbar">
+        <div class="brand-block">
+          <div class="brand-mark-new">KR</div>
+          <div>
+            <p class="eyebrow">KeyboardRage / Three.js Draft</p>
+            <h2>Type before the drop.</h2>
+          </div>
+        </div>
+        <div class="session-pills" aria-label="Current session stats">
+          <span class="pill">WPM <strong>30⇢∞</strong></span>
+          <span class="pill">Theme <strong>Galaxy (3D)</strong></span>
+          <span class="pill">Mode <strong>Rage</strong></span>
+        </div>
+      </header>
+    </section>
+
+    <section class="variants">
+      <article class="variant"><div class="brand-block"><div class="brand-mark-old">KR</div><div><p class="eyebrow">Current</p><h3>Gradient tile</h3></div></div><p>Readable, but generic. On colorful themes it looks like a random UI badge instead of a brand.</p></article>
+      <article class="variant"><div class="brand-block"><div class="brand-mark-new">KR</div><div><p class="eyebrow">Recommended</p><h3>Keycap crest</h3></div></div><p>Best mix: traditional serif, modern dark surface, red typing cursor. Keeps identity stable across themes.</p></article>
+      <article class="variant"><div class="brand-block"><div class="brand-mark-flat">KR</div><div><p class="eyebrow">Conservative</p><h3>Flat brass mark</h3></div></div><p>Lower glow, easier to implement, still much less rainbow. Good if the UI already has enough effects.</p></article>
+      <article class="variant"><div class="brand-block"><div class="brand-mark-seal">KR</div><div><p class="eyebrow">Divergent</p><h3>Wax seal</h3></div></div><p>More traditional and memorable, but maybe too achievement/badge-like for the primary header.</p></article>
+    </section>
+  </div>
+</body>
+</html>

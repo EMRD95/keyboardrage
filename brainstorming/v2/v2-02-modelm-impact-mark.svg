@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">KeyboardRage Model M impact KR mark</title>
+  <desc id="desc">Mechanical keycap inspired KR mark, matte black with an impact-red cursor line.</desc>
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#303039"/>
+      <stop offset="0.55" stop-color="#08080b"/>
+      <stop offset="1" stop-color="#171720"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#18181f"/>
+      <stop offset="1" stop-color="#050507"/>
+    </linearGradient>
+    <filter id="drop" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="26" stdDeviation="24" flood-color="#000" flood-opacity=".72"/>
+      <feDropShadow dx="0" dy="0" stdDeviation="16" flood-color="#ff2b4f" flood-opacity=".20"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="72" fill="#040406"/>
+  <g filter="url(#drop)">
+    <path d="M82 126C96 82 135 58 192 58h128c57 0 96 24 110 68l50 158c17 54-15 111-70 125l-70 18c-51 13-117 13-168 0l-70-18c-55-14-87-71-70-125Z" fill="url(#body)"/>
+    <path d="M120 141C132 111 159 96 198 96h116c39 0 66 15 78 45l36 111c13 40-10 82-51 93l-54 15c-40 11-94 11-134 0l-54-15c-41-11-64-53-51-93Z" fill="url(#top)" stroke="rgba(245,241,232,.18)" stroke-width="3"/>
+    <path d="M151 151C163 137 178 131 201 131h110c23 0 38 6 50 20" fill="none" stroke="#f5f1e8" stroke-opacity=".10" stroke-width="4" stroke-linecap="round"/>
+    <g fill="none" stroke="#f5f1e8" stroke-linejoin="miter" stroke-linecap="square">
+      <path d="M171 309V179" stroke-width="28"/>
+      <path d="M188 244l91-66" stroke-width="28"/>
+      <path d="M190 246l94 68" stroke-width="28"/>
+      <path d="M307 309V179h46c34 0 54 18 54 47 0 30-21 48-56 48h-22" stroke-width="25"/>
+      <path d="M347 274l63 43" stroke-width="25"/>
+    </g>
+    <path d="M175 340h108" stroke="#ff2b4f" stroke-width="11" stroke-linecap="round"/>
+    <path d="M304 340h28" stroke="#ff2b4f" stroke-width="11" stroke-linecap="round" opacity=".55"/>
+  </g>
+</svg>

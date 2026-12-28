@@ -1,0 +1,18 @@
+:root {
+  /* KeyboardRage neo-scriptorium brainstorm tokens — not wired into production */
+  --kr-ink: #050407;
+  --kr-ink-2: #0b0a10;
+  --kr-graphite: #17151d;
+  --kr-ivory: #f4ead7;
+  --kr-parchment: #c9b995;
+  --kr-brass: #b88746;
+  --kr-rage: #e31b3d;
+  --kr-rage-dark: #8d1026;
+  --kr-cyan: #70f6ff;
+  --kr-violet: #8b5cf6;
+  --kr-muted: #9b927f;
+  --kr-border: rgba(244, 234, 215, 0.18);
+  --kr-shadow: 0 18px 70px rgba(0, 0, 0, 0.55);
+  --kr-glow-red: 0 0 28px rgba(227, 27, 61, 0.32);
+  --kr-glow-cyan: 0 0 26px rgba(112, 246, 255, 0.22);
+}

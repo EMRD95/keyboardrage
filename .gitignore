@@ -36,6 +36,18 @@ coverage/
 /public/game.js
 /public/language-support.js
 /public/typing-input.js
+/public/arcade-engine.js
+/public/arcade-ui.js
+/public/arcade-layout.js
+/public/pusher-engine.js
+/public/pusher-machine.js
+/public/koi-*.js
+/public/pusher-word-effects.js
+/public/pusher-native-runtime.js
+/public/pusher-native-machine.js
+/public/pusher-physx.js
+/public/pusher-deluxe-runtime.js
+/public/pusher-deluxe-machine.js
 /themes/*.js
 
 # Security-sensitive — kept in private repo

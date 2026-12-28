@@ -1,0 +1,17 @@
+# KeyboardRage Overdrive second cabinet Implementation Plan
+
+> For Hermes: use subagent-driven-development, followed by spec and code-quality reviews. No commit/push/deployment.
+
+Goal: add a distinct second C/WASM PhysX background machine without replacing the user's approved first machine.
+
+Architecture: separate native/coin-pusher-deluxe C kernel and prebuilt WASM, separate passive renderer/runtime and theme coin-pusher-deluxe. Reuse the independently licensed PhysX bridge with additive compound-shape/revolute/axis-velocity primitives. Existing Game owns input/RAF/pause/settings and isolated per-cabinet word economy/credits. First C source, WASM and renderer are hash-frozen; current work snapshot is stored outside the repository.
+
+User-facing defaults: one clean common word -> one physical feed, silver/gold word weights 28%/12% (common60%) versus classic86/12/2. French and English via existing language control, original ranks preserved, classic score1. Three silver -> claw, three gold -> wheel. Around250 startup pieces including true stacked towers, max500 physical token/prize items, retained credits at capacity. Random moving hopper, physically simulated reel drums, pegged wheel with actual hinged clicker, towers, real flipper, shields, vault, silver trail, overdrive and explicit event displays, all coupled to C word/collection events.
+
+Tasks:
+1. C kernel worker: new machine.c, native unit/real-PhysX integration tests and mechanics notes. Reuse own MIT v1 source as starting point, do not edit v1. C native ABI/snapshot frozen in CONTRACT.md. Prove untouched multi-stroke stability, loaded transfer/returns,500cap credit retention, actual towers/hopper/drums/wheel, C word-event milestones and dirty/reset behavior.
+2. Integration worker: Game/PusherEngine and their tests, theme registry/types/adapters. Separate profiles, language policy and saved progress; preserve original machine and all unrelated themes. Queue ordered native word events and earned admissions independently per cabinet; handle loading/retry/pause/theme switches. Tests RED/GREEN.
+3. Renderer worker: public/pusher-deluxe-machine.ts and design notes/tests. Original substantially different cabinet,500 instanced tokens, hopper/towers/articulated claw/three 3D reels/segmented wheel+clicker/flipper/shields/vault. Display actual native state/counters on cabinet. Native runtime supplied parent; no ownRAF, random visual payouts, controller or unlicensed assets. Desktop/portrait readability.
+4. PhysX worker: additive adapter primitives px_attach_box, px_revolute and px_angular_x; actual contact/hinge tests. Preserve existing material/shape behavior and14originalimports. Native resource lifetime and pinnedvendor unchanged.
+5. Parent: second build+verify scripts, runtime ABI, CSS, build/dependency plumbing, smoke integration and realistic500-body browser stress. Verify first-machine hashes and regression suite, French and English real keyboard/tier events, errors/reset/theme isolation, screenshots and performance measurements with actual hardware description. No promise of equal wheel probabilities, natural payout frequency or mobile FPS.
+6. Spec review, fix blockers, then quality/security review; full build/tests/browser and durable reports. Preserve first playable machine and all pre-existing user work. Publication rights remain independent engine + original code/assets, never the proprietary downloaded Unity game.

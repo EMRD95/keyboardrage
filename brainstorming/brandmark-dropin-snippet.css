@@ -1,0 +1,34 @@
+/* Brainstorm only: possible replacement posture for public/styles.css .brand-mark.
+   This does NOT modify production. Use after choosing/refining concept 02. */
+.brand-mark {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 13px;
+  color: #f4ead7;
+  background:
+    radial-gradient(circle at 30% 18%, rgba(244, 234, 215, 0.16), transparent 34%),
+    linear-gradient(145deg, #201b18 0%, #070609 58%, #151018 100%);
+  border: 1px solid rgba(244, 234, 215, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 -10px 22px rgba(0, 0, 0, 0.50),
+    0 0 0 1px rgba(227, 27, 61, 0.18),
+    0 0 28px rgba(227, 27, 61, 0.22);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  letter-spacing: -0.12em;
+  text-shadow: 0 1px 0 #000, 0 0 12px rgba(227, 27, 61, 0.35);
+}
+
+.brand-mark::after {
+  content: '';
+  width: 21px;
+  height: 2px;
+  margin-top: 27px;
+  position: absolute;
+  background: #e31b3d;
+  box-shadow: 0 0 12px rgba(227, 27, 61, 0.75);
+}

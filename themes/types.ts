@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { MachineCounters, MachineFeedback } from '../public/pusher-machine.js';
 
 export type ThemeKind = 'css' | 'video' | 'three';
 
@@ -57,6 +58,15 @@ export type ThreeThemeColorInfo = {
 };
 
 export type ThreeThemeRuntime = {
+  wordEvent?: (tier: number, clean: boolean, chars: number) => boolean;
+  dropCoin?: (free?: boolean) => boolean;
+  triggerClaw?: () => boolean;
+  triggerSpin?: () => boolean;
+  triggerTilt?: () => boolean;
+  triggerSkillStop?: () => boolean;
+  feedback?: (event: MachineFeedback) => void;
+  setCounters?: (state: MachineCounters) => void;
+  resetEffects?: () => void;
   setVisible: (visible: boolean) => void;
   resize: (info: ThreeThemeResizeInfo) => void;
   update: (info: ThreeThemeUpdateInfo) => void;
@@ -66,6 +76,8 @@ export type ThreeThemeRuntime = {
 };
 
 export type ThreeThemeContext = {
+  koi?: import('../public/koi-engine.js').KoiRun;
+  onCoinsCollected?: (count: number) => void;
   scene: THREE.Scene;
   renderer: THREE.WebGLRenderer;
   logicalWidth: number;

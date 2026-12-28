@@ -11,6 +11,9 @@ import { infiniteTubesTheme } from './infinite-tubes.js';
 import { hyperspaceTheme } from './hyperspace.js';
 import { fractalWorldsTheme } from './fractal-worlds.js';
 import { fractalWildsTheme } from './fractal-wilds.js';
+import { koiRushTheme } from './koi-rush.js';
+import { coinPusherTheme } from './coin-pusher.js';
+import { coinPusherDeluxeTheme } from './coin-pusher-deluxe.js';
 import { axiomataTheme } from './axiomata.js';
 import { castleTheme } from './castle.js';
 import { boxTheme } from './box.js';
@@ -20,6 +23,9 @@ import { ancientTunnelTheme } from './ancient-tunnel.js';
 
 export const THEME_OPTIONS: ThemeDefinition[] = [
   defaultTheme,               // Minimalist
+  koiRushTheme,
+  coinPusherTheme,            // Interactive English-only local coin-pusher experiment
+  coinPusherDeluxeTheme,      // Independent bilingual Overdrive cabinet
   milkyWayTheme,              // Galaxy (3D)
   boxCubeTheme,               // Box Cube (3D)
   aestrethraTheme,            // Æstrethra (3D)

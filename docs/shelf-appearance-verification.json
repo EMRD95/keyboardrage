@@ -1,0 +1,12 @@
+{
+  "status": "appearance_only_not_a_physics_resolution",
+  "independentReview": {"passed": true, "security_concerns": [], "logic_errors": [], "transcript": "/home/ubu/.hermes/cache/delegation/live/deleg_d2328121/task-0.log", "limit": "No human-perception validation; user confirmation still needed"},
+  "scope": "Second cabinet shelf appearance only, native physics and first cabinet unchanged",
+  "diagnosis": "Featureless rigid slab becomes partly occluded behind fixed rear casing, varying exposed length. Browser probe showed unchanged mesh dimensions, scale and orthographic projected height at both motion endpoints.",
+  "correction": "Persistent original transverse engraving texture on top-face material only; fixed geometry UVs, no texture updates per frame, no scaling or physical changes",
+  "tests": {"allTopLevelPassed": 162, "failed": 0, "rendererPassed": 18},
+  "build": "npm run build passed, both native provenance checks passed",
+  "probe": {"scale": [1,1,1], "size": [5.699999809265137,0.1599999964237213,4.710000038146973], "forwardZ": -1.005, "retractedZ": -2.405, "projectedHeightForward": 0.4117883778138574, "projectedHeightRetracted": 0.41178837781385735},
+  "captures": ["reference-captures/shelf-forward.png", "reference-captures/shelf-back.png"],
+  "limits": "Endpoint images and constant transform tests do not establish subjective motion perception. User playtest remains needed. No commit or push."
+}
