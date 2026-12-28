@@ -7,10 +7,19 @@ import { Panel } from './koi-panel.js';
 
 // A handful of short, inharmonic impacts. Never create an audio context
 // before an explicit player gesture, even if a game is already in progress.
+function storedPct(key:string,fallback:number){
+  try{
+    const raw=localStorage.getItem(key);
+    if(raw===null)return fallback;
+    const v=Number(raw);
+    return Number.isFinite(v)?Math.min(1,Math.max(0,v/100)):fallback;
+  }catch{return fallback;}
+}
 class Chimes {
   private context?:AudioContext;
   private voices=0;
   private toggle=document.getElementById('koi-sound')!;
+  private sfx=storedPct('kr_lantern_sfx',.7);
   private onClick=(event:MouseEvent)=>{
     if (!event.isTrusted) return;
     if (this.context) {this.off(); return;}
@@ -19,7 +28,14 @@ class Chimes {
     this.toggle.setAttribute('aria-pressed','true');
     this.hit(1120,.1,.036);
   };
-  constructor(){this.toggle.addEventListener('click',this.onClick);}
+  private onPrefs=(event:Event)=>{
+    const detail=(event as CustomEvent<{sfx?:number}>).detail;
+    if(typeof detail?.sfx==='number')this.sfx=Math.min(1,Math.max(0,detail.sfx));
+  };
+  constructor(){
+    this.toggle.addEventListener('click',this.onClick);
+    window.addEventListener('kr-lantern-audio',this.onPrefs);
+  }
   off(){
     this.toggle.setAttribute('aria-pressed','false');
     if(this.context)void this.context.close();
@@ -28,13 +44,15 @@ class Chimes {
   hit(hz:number,duration:number,level:number){
     const ctx=this.context;
     if(!ctx || this.voices>=10)return;
+    const scaled=level*this.sfx;
+    if(scaled<=.00001)return;
     const now=ctx.currentTime;
     for (const ratio of [1,2.38]) {
       const osc=ctx.createOscillator(),gain=ctx.createGain();
       osc.frequency.setValueAtTime(hz*ratio,now);
       osc.frequency.exponentialRampToValueAtTime(hz*ratio*.94,now+duration);
       gain.gain.setValueAtTime(0,now);
-      gain.gain.linearRampToValueAtTime(level/ratio,now+.002);
+      gain.gain.linearRampToValueAtTime(scaled/ratio,now+.002);
       gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
       osc.connect(gain);gain.connect(ctx.destination);
       this.voices++;
@@ -42,7 +60,7 @@ class Chimes {
       osc.start(now);osc.stop(now+duration+.01);
     }
   }
-  dispose(){this.off();this.toggle.removeEventListener('click',this.onClick);}
+  dispose(){this.off();this.toggle.removeEventListener('click',this.onClick);window.removeEventListener('kr-lantern-audio',this.onPrefs);}
 }
 
 export class Feedback {
@@ -70,7 +88,7 @@ export class Feedback {
     this.clear();this.lastKey=r.keyId;this.lastReward=r.successId;this.lastMiss=r.missId;
   }
   hide(r:KoiRun){this.reset(r);this.audio.off();}
-  update(dt:number,l:Frame,r:KoiRun,board:KoiTable,reduced:boolean,pin:PinBoard,wheel:Wheel) {
+  update(dt:number,l:Frame,r:KoiRun,board:KoiTable,reduced:boolean,pin:PinBoard,wheel:Pick<Wheel,'bounces'>) {
     this.time+=dt;
     if(r.missId!==this.lastMiss){this.lastMiss=r.missId;this.audio.hit(113,.066,.025);}
     if(r.successId!==this.lastReward){this.lastReward=r.successId;this.audio.hit(700+r.streak%5*61,.115,.033);}
@@ -99,4 +117,3 @@ export class Feedback {
   }
   dispose(){for(const s of this.stamps)s.label.dispose();this.audio.dispose();}
 }
-

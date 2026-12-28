@@ -101,13 +101,14 @@ export class Pace {
 
 /** Game-owned. Only the table can consume a credit, only after finding an empty inlet. */
 export class KoiRun {
+  festival?:import('./lantern.js').Festival;
   streak = 0;
   pending = 0;
   marked = 0;
   rush = 0;
   charge = 0;
   focus = {x:.5, y:.28, width:.11, height:.05};
-  readonly mints:{x:number;y:number;width:number;height:number;text:string;tier:Tier}[]=[];
+  readonly mints:{x:number;y:number;width:number;height:number;text:string;tier:Tier;gift?:number}[]=[];
   drive = 0;
   readonly pace = new Pace();
   balls = 0;
@@ -208,13 +209,16 @@ export class KoiRun {
     }
     this.pending += feed;
     this.lastReward = feed;
-    this.mints.push({...this.focus,text:text.trim(),tier});
+    const mint={...this.focus,text:text.trim(),tier};
+    this.mints.push(this.festival?{...mint,gift:this.festival.mint(tier)}:mint);
+    this.festival?.signal(this,0);
     this.successId++;
     this.drive = 1;
   }
 
   tick(ms: number) {
     if (ms <= 0 || !Number.isFinite(ms)) return;
+    this.festival?.tick(ms);
     if(this.pace.tick(ms)) this.streak = this.rush = 0;
     this.sprintTime = Math.max(0,this.sprintTime-ms);
     if(this.receipt && (this.receiptTime-=ms)<=0)this.receipt=undefined;
@@ -224,6 +228,7 @@ export class KoiRun {
   }
 
   reset() {
+    this.festival?.reset();
     this.started = this.armed = this.dirty = false;
     this.warning = this.lastCost = 0;
     this.pace.clear();this.pace.fall = 24;

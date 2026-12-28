@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Frame } from './koi-art.js';
-import { CAPACITY, EDGE, THICK, WIDTH, MEDAL, type KoiTable } from './koi-table.js';
+import { FESTIVAL_CAPACITY as CAPACITY, EDGE, THICK, WIDTH, MEDAL, type KoiTable } from './koi-table.js';
 
 // The screen projection is shared by the pusher, its contact shadows and the
 // real cylinder meshes. Depth testing sorts tips, stacked coins and tumbles.
@@ -33,6 +33,7 @@ void main() {
   screenY=(1.-gl_Position.y)*.5*screen.y;
 }`;
 const metalPixel=`
+uniform sampler2D gifts;
 uniform sampler2D sakura;
 uniform sampler2D prize;
 uniform float well;
@@ -59,7 +60,11 @@ void main() {
     rgb=mix(vec3(.4,.13,.024),vec3(.99,.54,.06),.4+.34*ridge+.23*n.z);
     rgb+=vec3(.65,.61,.41)*(spec*.52+rim*.38);
   }
-  if(props.x>10. && abs(local.y)>.0799) {
+  if(props.x>=32. && abs(local.y)>.0799){
+    float id=floor(props.x-32.+.5);
+    vec2 uv=local.xz*.998+.5;
+    rgb=texture2D(gifts,(vec2(mod(id,4.),floor(id/4.))+uv)/vec2(4.,3.)).rgb;
+  } else if(props.x>10. && abs(local.y)>.0799) {
     rgb=texture2D(prize,local.xz * vec2(.998,-.998) + .5).rgb;
   } else if(props.x>2.) {
     float lum=dot(rgb,vec3(.35,.52,.13));
@@ -71,6 +76,7 @@ void main() {
 }`;
 // Depth-tested contact decals also shade the course *below* a stacked coin.
 const shadeVertex=project+`
+varying float overLip;
 varying vec2 v;
 varying float weight;
 void main() {
@@ -78,12 +84,15 @@ void main() {
   float up=abs(1.-2.*dot(info.xz,info.xz));
   float foot=pose.y-${THICK/2}*up-.5*sqrt(max(0.,1.-up*up));
   weight=step(-.04,foot)*step(foot,1.8);
-  gl_Position=project(vec3(pose.x+v.x*1.35+.027,foot+.009,pose.z+v.y*1.35+.066));
+  float z=pose.z+v.y*1.35+.066;
+  overLip=z-${EDGE};
+  gl_Position=project(vec3(pose.x+v.x*1.35+.027,foot+.009,z));
 }`;
 const shadePixel=`
+varying float overLip;
 varying vec2 v;
 varying float weight;
-void main(){float a=1.-smoothstep(.28,.5,length(v));gl_FragColor=vec4(.04,.009,.006,weight*a*.54);}`;
+void main(){if(overLip>0.)discard;float a=1.-smoothstep(.28,.5,length(v));gl_FragColor=vec4(.04,.009,.006,weight*a*.54);}`;
 
 export class MedalBatch {
   private pose = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY*4),4).setUsage(THREE.DynamicDrawUsage);
@@ -93,11 +102,13 @@ export class MedalBatch {
   private well = {value:0};
   private size=new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY),1).setUsage(THREE.DynamicDrawUsage);
   private face: THREE.Texture;
+  private gifts?: THREE.Texture;
   private prize: THREE.Texture;
   private meshes: THREE.Mesh<THREE.InstancedBufferGeometry,THREE.ShaderMaterial>[] = [];
 
 
-  constructor(group:THREE.Group,image:HTMLImageElement,koi:HTMLImageElement) {
+  constructor(group:THREE.Group,image:HTMLImageElement,koi:HTMLImageElement,sheet?:HTMLCanvasElement) {
+    if(sheet){this.gifts=new THREE.CanvasTexture(sheet);this.gifts.flipY=false;}
     this.prize=new THREE.Texture(koi); this.prize.needsUpdate=true;
     this.face = new THREE.Texture(image); this.face.needsUpdate=true;
     for (const body of [false,true]) {
@@ -112,7 +123,7 @@ export class MedalBatch {
       geometry.setAttribute('pose',this.pose);geometry.setAttribute('info',this.info);
       geometry.setAttribute('castSize',this.size);geometry.instanceCount=0;
       const material=new THREE.ShaderMaterial({
-        uniforms:{screen:{value:this.screen},diameter:this.diameter,well:this.well,sakura:{value:this.face},prize:{value:this.prize}},
+        uniforms:{gifts:{value:this.gifts??this.face},screen:{value:this.screen},diameter:this.diameter,well:this.well,sakura:{value:this.face},prize:{value:this.prize}},
         vertexShader:body?metalVertex:shadeVertex,fragmentShader:body?metalPixel:shadePixel,
         transparent:true,depthTest:true,depthWrite:body,side:THREE.DoubleSide,forceSinglePass:true
       });
@@ -125,7 +136,7 @@ export class MedalBatch {
   update(board:KoiTable,reduced:boolean) {
     let i=0;
     for(const c of board.disks) {
-      this.pose.setXYZW(i,c.x,c.y,c.z,c.value);
+      this.pose.setXYZW(i,c.x,c.y,c.z,c.gift===undefined?c.value:32+c.gift);
       this.info.setXYZW(i,c.qx,c.qy,c.qz,c.qw);
       // Only the first instant of minting changes the die's apparent size.
       // The centre, orientation and entire free fall are the solver's pose.
@@ -137,6 +148,6 @@ export class MedalBatch {
   }
   dispose() {
     for(const mesh of this.meshes) {mesh.geometry.dispose();mesh.material.dispose();}
-    this.face.dispose();this.prize.dispose();
+    this.gifts?.dispose();this.face.dispose();this.prize.dispose();
   }
 }

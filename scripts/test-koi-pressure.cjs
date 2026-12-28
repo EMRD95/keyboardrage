@@ -3,12 +3,16 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {open,load}=require('../tests/helpers/koi-world');
 test('three minutes of sustained expert play clear the full payout backlog after cooldown',async ctx=>{
-  const {board:t,r,CAPACITY}=await open(ctx);
-  const {Wheel,PinBoard}=load('koi-sides');
+  const {board:t,r,CAPACITY,FESTIVAL_CAPACITY}=await open(ctx);
+  if(process.env.KR_FESTIVAL==='1'){
+    r.festival=new (load('lantern').Festival)();r.festival.decorate(t);
+  }
+  const {Wheel,Slots,PinBoard}=load('koi-sides');
+  const Spinner=r.festival?Slots:Wheel;
   const {layout}=load('koi-art'),frame=layout(1440,900);
   const p=new PinBoard();
   let seed=255;
-  const w=new Wheel(()=>((seed=Math.imul(seed,1664525)+12345>>>0)/4294967296));
+  const w=new Spinner(()=>((seed=Math.imul(seed,1664525)+12345>>>0)/4294967296));
   const ring=t.ring.bind(t);
   let count=0,min=Infinity;
   t.ring=function(...args){
@@ -43,9 +47,13 @@ test('three minutes of sustained expert play clear the full payout backlog after
     w.update(dt,r);p.update(dt,r);t.update(dt,r,frame);
     peak=Math.max(peak,t.disks.length);backlog=Math.max(backlog,r.pending);
     if(i%1800===0)console.log(i*dt,stats());
-    assert.ok(p.balls.length<=3 && t.disks.length<=CAPACITY && r.mints.length<3);
+    assert.ok(p.balls.length<=3 && t.disks.length<=(r.festival?FESTIVAL_CAPACITY:CAPACITY) && r.mints.length<3);
   }
   console.log(stats());
+  if(r.festival){
+    const {opened,lost,album,rounds}=r.festival;
+    console.log({opened,lost,album,rounds});assert.ok(opened && lost && rounds);
+  }
   assert.equal(r.words,480);assert.ok(r.sprintId>=5);
   assert.deepEqual([r.pending,r.marked,r.balls,r.spins,r.towers,p.balls.length,w.busy],[0,0,0,0,0,0,false]);
   assert.equal(t.building,0);

@@ -42,6 +42,7 @@ coverage/
 /public/pusher-engine.js
 /public/pusher-machine.js
 /public/koi-*.js
+/public/lantern.js
 /public/pusher-word-effects.js
 /public/pusher-native-runtime.js
 /public/pusher-native-machine.js

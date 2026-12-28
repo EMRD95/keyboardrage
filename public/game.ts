@@ -229,7 +229,7 @@ class Game {
   private semanticDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private theme: string = (() => {
     const pusherQuery = new URLSearchParams(window.location.search).get('pusher');
-    const savedTheme = pusherQuery === '3' ? 'koi-rush' : pusherQuery === '2' ? 'coin-pusher-deluxe' : pusherQuery === '1' ? 'coin-pusher' : localStorage.getItem('theme');
+    const savedTheme = (pusherQuery === '4' || pusherQuery === '3') ? 'koi-rush' : pusherQuery === '2' ? 'coin-pusher-deluxe' : pusherQuery === '1' ? 'coin-pusher' : localStorage.getItem('theme');
     return savedTheme && (THEME_OPTIONS.some(t => t.id === savedTheme) || savedTheme === 'custom-youtube') ? savedTheme : DEFAULT_THEME;
   })();
   private frequencyLimit: number = (() => {
@@ -404,7 +404,8 @@ class Game {
     const options = THEME_OPTIONS.map((theme) => {
       const option = document.createElement('option');
       option.value = theme.id;
-      option.textContent = theme.label;
+      option.textContent = theme.id==='koi-rush' && new URLSearchParams(location.search).get('pusher')==='4'
+        ? 'Lantern Festival · Coin Pusher' : theme.label;
       return option;
     });
     // Add Custom YouTube option to the native select so setSelected works

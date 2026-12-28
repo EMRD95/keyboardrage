@@ -4,6 +4,8 @@ import type { PhysXPusherWorld } from './pusher-physx.js';
 
 // One unit = one coin diameter. Y is height, +Z runs towards the player.
 export const WIDTH=20.65, EDGE=12.88, THICK=.16, CAPACITY=1024;
+// Two spare stacks for the Festival loader. Loose feed cannot use this space.
+export const FESTIVAL_CAPACITY=CAPACITY+80;
 export const PAY_WIDTH=WIDTH*.34;
 export const MEDAL={facets:32,bevel:.012,grip:0.53,slide:0.43,bed:0.09};
 export const HEIGHT=1.31;
@@ -12,7 +14,7 @@ const LANES=[-8.74,8.74,-5.4,5.4], LOAD_Z=1.45;
 const SIDES=5, ROWS=8, TOWER_SIZE=SIDES*ROWS;
 export type Medal = {
   id:number; x:number; y:number; z:number; qx:number; qy:number; qz:number; qw:number;
-  value:number; tower:number; exit:0|1|-1;
+  gift?:number; value:number; tower:number; exit:0|1|-1;
   word?:string; age:number; origin?:KoiRun['mints'][number];
 };
 
@@ -33,6 +35,8 @@ export class KoiTable {
   private ram:number;
   private clock=0;
   private phase=0;
+  private tiltCool=0;
+  holding=false;
   private pose:Float32Array;
   constructor(private world:PhysXPusherWorld,private payout:(x:number,value:number)=>void) {
     const memory=new WebAssembly.Memory({initial:1});
@@ -100,9 +104,16 @@ export class KoiTable {
     if(this.phase>=.46 && this.phase<.46+DT*HZ) {
       const start=this.built%LANES.length;
       for(let i=0;i<LANES.length && run.towers;i++) {
-        if(this.disks.length+this.building+TOWER_SIZE>CAPACITY-20)break;
+        if(this.disks.length+this.building+TOWER_SIZE>(run.festival?FESTIVAL_CAPACITY:CAPACITY)-20)break;
         const x=WIDTH/2+LANES[(start+i)%LANES.length];
         if(this.disks.some(c=>(x-c.x)**2+(LOAD_Z-c.z)**2<1.91**2))continue;
+        // Festival can launch several reward streams during the same stroke.
+        // Lay all eight free courses in the checked volume before simulating:
+        // a falling gift cannot enter a partly occupied lane between courses.
+        if(run.festival){
+          for(let row=0;row<ROWS;row++)this.ring(x,LOAD_Z,this.built+4,SIDES,ROWS,row,0);
+          this.built++;run.towers--;continue;
+        }
         this.loading.push(x);
         this.building+=TOWER_SIZE;
         run.towers--;
@@ -124,13 +135,14 @@ export class KoiTable {
   // body keeps its identity from the final space through impact to settlement.
   private mint(run:KoiRun,frame?:Frame) {
     const m=run.mints[0];
-    if(!m || this.disks.length+this.building>=CAPACITY)return;
+    if(!m || this.disks.length+this.building>=(run.festival?FESTIVAL_CAPACITY:CAPACITY))return;
     for(const z of [1.32,2.4,.62]) {
       const scale=frame?frame.unit*frame.magnify(z):1;
       const x=WIDTH/2+(m.x-.5)*(frame?frame.w/scale:WIDTH);
       const y=frame?(frame.y(z)-m.y*frame.h)/(.84*scale):7;
       if(this.disks.some(c=>(x-c.x)**2+(y-c.y)**2+(z-c.z)**2<1.06))continue;
       const c=this.add(x,y,z,0,m.tier==='gold'?5:m.tier==='silver'?3:1);
+      if(m.gift!==undefined)c.gift=m.gift;
       c.word=m.text;c.origin=m;
       c.qx=Math.sin(.56);c.qw=Math.cos(.56);c.qy=0;
       this.px.px_place(c.id,x,y,z,c.qx,0,0,c.qw);
@@ -138,8 +150,19 @@ export class KoiTable {
       run.mints.shift();run.pending--;return;
     }
   }
+  hold(on:boolean){this.holding=on;}
+  tilt(){
+    if(this.tiltCool>0)return false;
+    this.tiltCool=2.4;
+    for(const c of this.disks){
+      const sway=Math.sin(c.id*2.399);
+      this.px.px_impulse(c.id,sway*.010,.004,.014);
+    }
+    return true;
+  }
   update(dt:number,run:KoiRun,frame?:Frame) {
     if(!(dt>0) || !Number.isFinite(dt))return;
+    this.tiltCool=Math.max(0,this.tiltCool-dt);
     this.clock+=Math.min(.067,dt);
     while(this.clock+1e-10>=DT) {
       this.clock-=DT;
@@ -184,8 +207,10 @@ export class KoiTable {
   }
   private step(run:KoiRun) {
     const p=this.px,a=this.pose;
-    this.phase=(this.phase+DT*HZ)%1;
-    this.loadTowers(run);
+    if(!this.holding){
+      this.phase=(this.phase+DT*HZ)%1;
+      this.loadTowers(run);
+    }
     this.volley(run);
     this.feed(run);
     this.face=STROKE*.5*(1+Math.cos(this.phase*2*Math.PI));
@@ -204,6 +229,8 @@ export class KoiTable {
       if(c.y<=-2.2) {
         if(c.exit===1){this.won++;this.payout(c.x,c.value);}
         else this.lost++;
+        if(c.exit===1)run.festival?.signal(run,1);
+        if(c.gift!==undefined)run.festival?.land(run,c.gift,c.exit===1);
         p.px_remove(c.id);
         this.disks[i]=this.disks[this.disks.length-1];this.disks.pop();
       }

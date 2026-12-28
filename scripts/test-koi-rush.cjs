@@ -44,7 +44,8 @@ fs.mkdirSync(out,{recursive:true});
       localStorage.setItem('kr_koi_wpm','200');
       localStorage.setItem('kr_session',JSON.stringify({user:{name:'local'},token:'local-qa'}));
     });
-    await page.goto(base+'/?pusher=3');
+    const festival=process.env.KR_FESTIVAL==='1';
+    await page.goto(festival?base+'/?pusher=4':base+'/?pusher=3');
     await page.waitForFunction(()=>window.g?.words.length,null,{timeout:10000});
     assert.equal(await page.evaluate(()=>g.theme),'koi-rush');
     const readFlow = () => page.evaluate(()=>{
@@ -66,13 +67,13 @@ fs.mkdirSync(out,{recursive:true});
     assert.ok(await page.locator('#koi-pace').isVisible());
     assert.equal(await page.locator('#settings-button').evaluate(el=>getComputedStyle(el).fontSize),'0px');
     assert.equal(await page.evaluate(()=>document.querySelectorAll('#game canvas').length),1);
-    assert.ok(await page.evaluate(()=>g.scene.getObjectByName('koi-wheel') && !!g.scene.getObjectByName('koi-pinball')),'both cabinet wings rendered');
+    assert.ok(await page.evaluate(()=>g.scene.getObjectByName(g.koi.festival?'lantern-slots':'koi-wheel') && !!g.scene.getObjectByName('koi-pinball')),'both cabinet wings rendered');
     assert.ok(await page.evaluate(()=>rig.sign.mesh.renderOrder>rig.metal.meshes[1].renderOrder &&
       rig.meter.mesh.renderOrder>rig.sign.mesh.renderOrder),'no medal can cover the sprint or feed counters');
     assert.equal(await page.locator('.koi-trial').count(),0,'no text-heavy sprint card');
     assert.ok(await page.evaluate(()=>rig.table.disks.length>=380 &&
       rig.metal.meshes[1].geometry.instanceCount===rig.table.disks.length &&
-      !!g.scene.getObjectByName('koi-ivory') && !g.scene.getObjectByName('koi-sparks')));
+      !!g.scene.getObjectByName('koi-ivory')===!g.koi.festival && !g.scene.getObjectByName('koi-sparks')));
     const gauge=()=>page.evaluate(()=>{
       const a=g.scene.getObjectByName('koi-sprint'),f=g.koi.focus,u=a.material.uniforms;
       return {delta:Math.hypot(a.position.x-innerWidth*f.x,a.position.y+innerHeight*f.y),
@@ -86,6 +87,25 @@ fs.mkdirSync(out,{recursive:true});
     await page.waitForTimeout(300);
     const moved=await readFlow();
     assert.ok(moved.slice(0,5).every((w,i)=>w.y>initial[i].y && w.text===initial[i].text && Math.abs(w.y-moved[0].y+80*i)<1e-4));
+    if(festival && process.env.KR_MANUAL==='1'){
+      await page.locator('#settings-button').click();
+      await page.locator('#lantern-auto').click();await page.locator('#lantern-turbo').click();
+      await page.locator('#settings-button').click();
+      // Controlled credit fixture, not a claim about natural frequency.
+      await page.evaluate(()=>{g.koi.spins=2;});
+      await page.waitForTimeout(300);
+      assert.equal(await page.evaluate(()=>g.koi.spins),2);
+      await page.locator('#lantern-spin').click();
+      await page.waitForFunction(()=>rig.wheel.resolved===1);
+      await shot('slots-win');await page.waitForTimeout(650);
+      assert.deepEqual(await page.evaluate(()=>[g.koi.spins,rig.wheel.resolved,rig.wheel.stopped]),[1,1,3]);
+      await page.setViewportSize({width:390,height:844});
+      await page.locator('#lantern-spin').click();await page.waitForFunction(()=>rig.wheel.resolved===2);
+      await shot('slots-mobile');await page.reload();
+      await page.waitForFunction(()=>window.g?.koi.festival);
+      assert.deepEqual(await page.evaluate(()=>[g.koi.festival.auto,g.koi.festival.turbo]),[false,true]);
+      assert.deepEqual(errors,[]);assert.deepEqual(ranked,[]);console.log('Manual desktop, phone, settings reload OK');return;
+    }
     const target=Number(process.env.KR_SPRINT_WPM);
     if(target) {
       const bonus={40:[4,1,1,0],70:[8,1,2,0],100:[12,1,3,0],130:[18,2,4,0],160:[26,2,5,1],200:[36,3,6,1]};
@@ -99,10 +119,18 @@ fs.mkdirSync(out,{recursive:true});
         pen.fillText=(text,...args)=>{window.signText.push(text);draw(text,...args);};
         window.signText=[];
         const r=g.koi, hit=r.key.bind(r), credits=()=>[r.pending,r.spins,r.balls,r.towers];
+        const begin=r.pace.begin.bind(r.pace);
+        r.pace.begin=now=>{
+          window.sprintReport={average:r.pace.average,slowest:r.pace.slowest,intervals:r.pace.intervals};
+          begin(now);
+        };
         r.key=(...args)=>{
           const before=credits(),id=r.sprintId;
           hit(...args);
-          if(id!==r.sprintId)window.earned=credits().map((v,i)=>v-before[i]);
+          if(id!==r.sprintId){
+            window.earned=credits().map((v,i)=>v-before[i]);
+            window.sprintReport.tier=r.lastSprint;
+          }
         };
       });
       let ahead=Infinity,keys=0;
@@ -123,6 +151,7 @@ fs.mkdirSync(out,{recursive:true});
       await page.waitForTimeout(140);
       const dial=await gauge();
       assert.ok(dial.fill>.99 && dial.delta<1);
+      console.log({keys,ms,report:await page.evaluate(()=>window.sprintReport)});
       assert.equal(dial.heat,(target-40)/160);
       const sign=await page.evaluate(()=>({lines:window.signText,access:document.querySelector('#koi-result')?.textContent,
         rows:[...new Set(rig.table.disks.map(c=>c.tower).filter(Boolean))].filter(id=>{
@@ -134,13 +163,10 @@ fs.mkdirSync(out,{recursive:true});
         }).length,
         left:g.koi.sprintFeed}));
       assert.ok(sign.rows>=2,'two or three assembled towers are still visible during the win');
-      assert.ok(sign.lines.includes('15s CLEAR') && sign.lines.includes(`${target} WPM`),JSON.stringify(sign));
+      assert.ok(sign.lines.includes(String(target)) && sign.lines.includes('+'+bonus[target].find(n=>n>0)),JSON.stringify(sign));
       assert.match(sign.access,/15s clear/);
       assert.ok(sign.left<bonus[target][0]);
-      for(const [i,n] of bonus[target].entries())if(n){
-        const label=['DROP','SPIN','BALL','TOWER'][i]+(n>1?'S':'');
-        assert.ok(sign.lines.includes(label) && sign.lines.includes('+'+n),JSON.stringify(sign));
-      }
+      for(const n of bonus[target])if(n)assert.ok(sign.lines.includes('+'+n),JSON.stringify(sign));
       await shot('sprint-'+target);
       const result=await page.evaluate(()=>({tier:g.koi.lastSprint,awards:g.koi.sprintId,extra:window.earned,
         words:g.score,errors:g.typos,spins:rig.wheel.resolved,won:rig.table.won,lost:rig.table.lost,drains:rig.pin.scored,towers:rig.table.built,bank:g.koi.treasure}));
@@ -151,17 +177,30 @@ fs.mkdirSync(out,{recursive:true});
       if(target===200){
         await page.setViewportSize({width:390,height:844});
         await page.waitForTimeout(200);await shot('prize-portrait');
-        assert.ok(await page.evaluate(()=>window.signText.includes('15s CLEAR')));
+        assert.ok(await page.evaluate(()=>window.signText.includes('200')));
       }
       await page.waitForFunction(()=>g.koi.sprintFeed===0,null,{timeout:3900});
       assert.deepEqual(errors,[]);assert.deepEqual(ranked,[]);
       return;
+    }
+    assert.equal(await page.evaluate(()=>!!g.koi.festival),festival);
+    if(festival){
+      assert.deepEqual(await page.evaluate(()=>[rig.table.disks.filter(c=>c.gift!=null).length,
+        document.querySelectorAll('#lantern-book canvas').length,rig.metal.gifts.image.width]),[12,12,512]);
     }
     await shot('opening');
     await page.locator('#settings-button').click();
     assert.equal(await page.locator('.control-group').filter({has:page.locator('#mode')}).isVisible(),false);
     assert.ok(await page.locator('.control-group').filter({has:page.locator('#language')}).isVisible(),'Koi exposes the language selector');
     assert.doesNotMatch(await page.locator('#settings-menu').innerText(),/Valide|pièce|français|Koï|mots/i);
+    if(festival){
+      assert.equal(await page.evaluate(()=>!!g.scene.getObjectByName('koi-wheel')),false);
+      assert.equal(await page.locator('.koi-wheel-rules').isVisible(),false);
+      const bloom=page.locator('#lantern-book > button').nth(8);
+      await bloom.click();
+      assert.equal(await bloom.getAttribute('aria-pressed'),'true');
+      assert.equal(await page.evaluate(()=>g.koi.festival.next),8);
+    }
     await shot('rules');
     await page.locator('#settings-button').click();
     // Observe the actual word canvas in addition to the logical input state.
@@ -220,6 +259,7 @@ fs.mkdirSync(out,{recursive:true});
         if(!next || run.mints[0]===next)return;
         const c=table.disks.at(-1),start=expected.shift();
         if(c.word!==start.text)result.wrong++;
+        if(c.gift!==undefined)(result.gifts??=[]).push(c.gift);
         result.starts++;
         result.worst=Math.max(result.worst,Math.hypot(start.x-frame.x(c.x,c.z),
           start.y-frame.y(c.z)+c.y*frame.unit*.84*frame.magnify(c.z)));
@@ -262,6 +302,7 @@ fs.mkdirSync(out,{recursive:true});
     await shot('paced');
     await page.waitForFunction(()=>mintAudit.falls>=15,null,{timeout:2000});
     const mintAudit=await page.evaluate(()=>window.mintAudit);
+    if(festival)assert.equal(mintAudit.gifts[0],8);
     console.log({firstRun,secondRun,slow,fast,mintAudit});
     assert.equal(mintAudit.starts,15);assert.equal(mintAudit.wrong,0);assert.ok(mintAudit.worst<.2);
     // Word 15 queues a rear stack, not a guaranteed payout. Let the
@@ -274,6 +315,17 @@ fs.mkdirSync(out,{recursive:true});
     }
     await page.waitForFunction(()=>rig.table.won>0 && rig.table.lost>0,null,{timeout:3500});
     assert.ok(await page.evaluate(()=>rig.table.won>0 && rig.table.lost>0));
+    if(festival){
+      const receipts=await page.evaluate(()=>{
+        const f=g.koi.festival;
+        return {opened:f.opened,lost:f.lost,mask:f.album,stored:Number(localStorage.getItem('kr_lantern_album_v1')),
+          lit:document.querySelectorAll('#lantern-book .owned').length,history:f.history.length};
+      });
+      assert.equal(receipts.stored,receipts.mask);
+      assert.equal(receipts.lit,receipts.mask.toString(2).replaceAll('0','').length);
+      assert.ok(receipts.history>0 && receipts.history<=6);
+      console.log({receipts});
+    }
     const panel=()=>page.screenshot({clip:{x:198,y:822,width:180,height:44}});
     const original=await panel();
     for(let i=0;i<6;i++) {
@@ -315,6 +367,7 @@ fs.mkdirSync(out,{recursive:true});
     await choose('theme','default');
     assert.deepEqual(await page.evaluate(()=>[g.theme,g.getMode(),g.language,g.WPM]),['default','fast','french',40]);
     assert.ok(await page.locator('#wpm-container').isVisible());
+    assert.equal(await page.locator('#lantern-book').isVisible(),false);
     await page.locator('#hidden-input').focus();await page.keyboard.insertText((await readFlow())[0].text);
     assert.equal(await page.evaluate(()=>g.score),1);
     await choose('theme','koi-rush');

@@ -38,7 +38,8 @@ assert.ok(['localhost','127.0.0.1'].includes(new URL(base).hostname));
             if(window.measuring)window.samples.simulation.push(performance.now()-start);};`);
         await route.fulfill({response,body});
       });
-      await page.goto(base+'/?pusher='+(i+1));
+      const cabinet=process.env.KR_FESTIVAL==='1' && i===2?4:i+1;
+      await page.goto(base+'/?pusher='+cabinet);
       await page.waitForFunction(()=>window.g?.words.length && window.table,null,{timeout:15000});
       await page.waitForTimeout(1400);
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -74,7 +75,7 @@ assert.ok(['localhost','127.0.0.1'].includes(new URL(base).hostname));
           finalBodies:table.disks?.length??table.snapshot().coins};
       });
       assert.deepEqual(errors,[]);assert.equal(metrics.score,12);assert.ok(metrics.simulationMs.samples>0 && metrics.gameMs.samples>0);
-      report.runs.push(metrics);await page.close();
+      report.runs.push({cabinet,...metrics});await page.close();
     }
   } finally {await browser.close();}
   const result=JSON.stringify(report,null,2);

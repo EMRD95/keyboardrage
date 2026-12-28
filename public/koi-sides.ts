@@ -1,5 +1,56 @@
 import type { KoiRun } from './koi-engine.js';
 
+// Separate drum strips. Each index is a physical stop; only the centre row pays.
+export const STRIPS=[
+  [0,2,4,1,3,5,2,4,1,5,3,2],
+  [0,4,2,3,5,1,4,2,1,3,2,5],
+  [0,5,3,4,2,1,5,2,3,1,4,2]
+];
+export class Slots {
+  position=[1,3,5];
+  stopped=3;busy=false;resolved=0;bounces=0;result='';
+  private from=[0,0,0];private travel=[0,0,0];
+  private age=0;private speed=1;
+  constructor(private random:()=>number=Math.random){}
+  get line(){return this.position.map((p,i)=>STRIPS[i][Math.round(p)%12]);}
+  start(r:KoiRun){
+    if(this.busy || !r.spins)return false;
+    this.speed=r.festival?.turbo?3:Math.min(3,1+(r.spins-1)*.32);
+    this.busy=true;this.stopped=0;this.result='';this.age=0;r.spins--;
+    for(let i=0;i<3;i++){
+      this.from[i]=this.position[i];
+      const stop=Math.floor(this.random()*12);
+      this.travel[i]=12+i*4+(stop-this.from[i]-i*4+24)%12;
+    }
+    return true;
+  }
+  update(dt:number,r:KoiRun){
+    if(!(dt>0) || !Number.isFinite(dt))return;
+    if(!this.busy && (!r.festival?.auto || !this.start(r)))return;
+    this.age+=Math.min(.067,dt)*this.speed;
+    if(this.stopped===3){if(this.age>=2.16)this.busy=false;return;}
+    for(let i=this.stopped;i<3;i++){
+      const t=Math.min(1,this.age/(.82+i*.32));
+      this.position[i]=(this.from[i]+this.travel[i]*t*(2-t))%12;
+      if(t===1){this.stopped++;this.bounces++;}
+    }
+    if(this.stopped<3)return;
+    const [a,b,c]=this.line;
+    if(a===b && b===c){
+      switch(a){
+        case 0:r.towers++;r.collect(50);this.result='777 +50 & TOWER';break;
+        case 1:r.balls+=2;this.result='+2 BALLS';break;
+        case 2:r.pending+=6;this.result='+6 DROPS';break;
+        case 3:r.collect(20);this.result='+20 BANK';break;
+        case 4:r.towers++;this.result='BAR TOWER';break;
+        case 5:r.marked++;r.pending++;this.result='CLOVER KOI';break;
+      }
+    }else if(a===b || b===c || a===c){r.collect(3);this.result='PAIR +3';}
+    else this.result='NO MATCH';
+    this.resolved++;r.festival?.signal(r,3);
+  }
+}
+
 // Pocket centres, clockwise from twelve o'clock. Radii are relative to the
 // outside of the bowl. Both rendering and contacts use this same layout.
 export const POCKETS=['koi','house','ball','house','tower','house','house','house'] as const;
@@ -111,6 +162,8 @@ export class PinBoard {
   private keyId=0;
   private remaining=0;
   receipt='';
+  reward:''|'spin'|'drops'='';
+  amount=0;
   scored=0;
   bumps=0;
   returns=0;
@@ -123,14 +176,14 @@ export class PinBoard {
       const bat=this.keyId%2;
       if(this.pulse[bat]<=0)this.pulse[bat]=.245;
     }
-    const rate=1+Math.min(1.25,Math.max(0,run.balls-1)*.19);
+    const rate=1+Math.min(run.festival?2.75:1.25,Math.max(0,run.balls-1)*.19);
     this.stepTime+=Math.min(.067,dt)*rate;
     while(this.stepTime>=STEP) {this.stepTime-=STEP;this.step(run);}
   }
   private step(run:KoiRun) {
     this.launch-=STEP;
     this.remaining-=STEP;
-    if(this.remaining<=0){this.receipt='';this.lane=-1;}
+    if(this.remaining<=0){this.receipt='';this.lane=-1;this.reward='';this.amount=0;}
     for(let i=0;i<2;i++) {
       this.pulse[i]=Math.max(0,this.pulse[i]-STEP);
       this.bats[i]=.43-.98*Math.sin(Math.PI*this.pulse[i]/.245);
@@ -167,10 +220,10 @@ export class PinBoard {
         }
       }
       if(b.y>=87) {
-        this.balls.splice(i,1);this.scored++;this.remaining=1;
+        this.balls.splice(i,1);this.scored++;this.remaining=1;run.festival?.signal(run,2);
         this.lane=b.x<CUTS[0]?0:b.x>CUTS[1]?2:1;
-        if(this.lane===1) { run.spins++;this.receipt='+1 SPIN'; }
-        else {run.pending+=3;this.receipt='+3 DROPS';}
+        if(this.lane===1) { run.spins++;this.receipt='+1 SPIN';this.reward='spin';this.amount=1; }
+        else {run.pending+=3;this.receipt='+3 DROPS';this.reward='drops';this.amount=3;}
       }
     }
   }

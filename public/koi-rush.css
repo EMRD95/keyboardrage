@@ -104,3 +104,64 @@ body[data-theme="koi-rush"] #koi-result {
   body[data-theme="koi-rush"] .control-panel {top:8px;left:8px;right:8px;justify-content:flex-end}
 }
 
+body[data-theme="koi-rush"].lantern-festival .brand-block {background:none}
+.lantern-festival .brand-block::before {content:'Lantern Festival';font:800 clamp(14px,2vw,32px) Inter;color:#ffe098;letter-spacing:-.05em;white-space:nowrap}
+#lantern-book {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:12px}
+#lantern-book > :is(small,b) {grid-column:1/-1}
+#lantern-book button {color:#ffefcf;cursor:pointer;text-align:center;border-radius:8px;background:#102633;font:700 12px/1.5 Inter;padding:5px 0;border:1px solid #26404b}
+#lantern-book canvas {width:32px;height:32px;display:block;margin:auto;opacity:.65}
+#lantern-book .owned {border-color:#ffce68;background:#134547}
+#lantern-book .owned canvas {opacity:1}
+#lantern-book button small {display:block;font:500 11px/1.5 Inter;color:#a9d8da}#lantern-book button:disabled {cursor:default}
+#lantern-book button:is(:hover:enabled,:focus-visible,[aria-pressed=true]) {outline:2px solid #65ebdf;background:#175466}
+#lantern-book button[aria-pressed=true] canvas {opacity:1}
+#lantern-book [role=status] {color:#78eadd}
+#lantern-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;grid-column:1/-1}
+#lantern-options button {display:flex;align-items:center;justify-content:center;gap:4px;min-height:44px;padding:8px 4px}
+#lantern-options #lantern-dark svg {width:18px;height:18px;margin:auto}
+#lantern-audio,#lantern-score {grid-column:1/-1;display:flex;align-items:center;gap:7px;min-width:0}
+#lantern-audio {flex-direction:column;gap:5px}
+.lantern-slider {display:flex;align-items:center;gap:8px;width:100%;color:#ffe0a0}
+.lantern-slider svg {flex:0 0 18px;width:18px;height:18px}
+.lantern-slider input[type=range] {flex:1;min-width:0;height:20px;accent-color:#62e4d7}
+.lantern-slider output {flex:0 0 2.2em;text-align:right;font:700 12px/1 Inter;color:#fff2cc;font-variant-numeric:tabular-nums}
+#lantern-score input {flex:0 0 4.5em;height:32px;border-radius:8px;border:1px solid #42606a;background:#f7f2e4;color:#26150a;font:800 14px Inter;text-align:center;text-transform:uppercase;padding:0}
+#lantern-score button {flex:0 0 38px;height:34px;padding:0;display:grid;place-items:center}
+#lantern-score button svg {width:18px;height:18px}
+#lantern-best {flex:1;min-width:0;color:#ffe6aa;font:600 11px/1.4 Inter;overflow-wrap:anywhere}
+.lantern-festival #koi-rules .koi-wheel-rules,body:not(.lantern-festival) #lantern-spin {display:none}
+#game #lantern-spin {position:absolute;background:transparent;border:0;padding:0;box-shadow:none;z-index:2;cursor:pointer;touch-action:manipulation}
+#game #lantern-spin:disabled {pointer-events:none;opacity:0}
+#game #lantern-spin:focus-visible {outline:2px solid #ffdf79;border-radius:12px}
+/* Playfield copy stays out of the way: numeric counters and simple icons only. */
+body[data-theme="koi-rush"] .game-footer {display:none!important}
+body[data-theme="koi-rush"].lantern-festival .brand-block {display:none!important}
+body[data-theme="koi-rush"] .koi-rate {font-size:0}
+body[data-theme="koi-rush"] .koi-rate #koi-wpm {font-size:30px}
+/* Minimal icon deck for the Lantern Festival table controls. */
+#lantern-controls {position:absolute;inset:auto 2.6% 2.2%;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:4}
+#lantern-controls .lantern-pad {display:flex;gap:8px;pointer-events:auto}
+#lantern-controls button {position:relative;width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:50%;border:2px solid #ecb95c;background:#24110be0;color:#ffe3a0;box-shadow:0 3px 12px #0007;cursor:pointer;pointer-events:auto;touch-action:manipulation}
+#lantern-controls button:hover {background:#3b1a0b;border-color:#ffe69a}
+#lantern-controls button:disabled {opacity:.32;cursor:default}
+#lantern-controls button:focus-visible {outline:2px solid #7cf6e6;outline-offset:2px}
+#lantern-controls button svg {width:24px;height:24px;display:block}
+#lantern-controls button.active {background:#6e2a0d;border-color:#fff0b1;transform:scale(.94)}
+#lantern-controls #lantern-tilt.pulse {animation:lantern-pulse .24s ease-out}
+@keyframes lantern-pulse {50% {transform:translateX(3px) rotate(4deg)}}
+#lantern-controls #lantern-claw.grab {animation:lantern-grab .5s ease-out}
+@keyframes lantern-grab {40% {transform:translateY(-5px);border-color:#7cf6e6}}
+.lantern-cards {position:absolute;bottom:3px;left:50%;transform:translateX(-50%);display:flex;gap:3px}
+.lantern-cards i {width:4px;height:4px;border-radius:50%;background:#5c4b3c;display:block}
+.lantern-cards i.on:nth-child(1) {background:#ff5c65}
+.lantern-cards i.on:nth-child(2) {background:#4fe07a}
+.lantern-cards i.on:nth-child(3) {background:#53c8ff}
+body.lantern-dark[data-theme="koi-rush"] {background:#01080d}
+body.lantern-dark[data-theme="koi-rush"] .game-stage {filter:brightness(.78) saturate(1.05) contrast(1.06)}
+body.lantern-dark[data-theme="koi-rush"] #settings-menu {background:#020d13}
+@media (max-width:760px),(max-aspect-ratio:11/10) {
+  #lantern-controls {left:8px;right:auto;top:9%;bottom:auto;align-items:flex-start;flex-direction:column}
+  #lantern-controls .lantern-pad {flex-direction:column}
+  #lantern-controls button {width:36px;height:36px}
+  #lantern-controls button svg {width:20px;height:20px}
+}
