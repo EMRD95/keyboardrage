@@ -87,25 +87,6 @@ fs.mkdirSync(out,{recursive:true});
     await page.waitForTimeout(300);
     const moved=await readFlow();
     assert.ok(moved.slice(0,5).every((w,i)=>w.y>initial[i].y && w.text===initial[i].text && Math.abs(w.y-moved[0].y+80*i)<1e-4));
-    if(festival && process.env.KR_MANUAL==='1'){
-      await page.locator('#settings-button').click();
-      await page.locator('#lantern-auto').click();await page.locator('#lantern-turbo').click();
-      await page.locator('#settings-button').click();
-      // Controlled credit fixture, not a claim about natural frequency.
-      await page.evaluate(()=>{g.koi.spins=2;});
-      await page.waitForTimeout(300);
-      assert.equal(await page.evaluate(()=>g.koi.spins),2);
-      await page.locator('#lantern-spin').click();
-      await page.waitForFunction(()=>rig.wheel.resolved===1);
-      await shot('slots-win');await page.waitForTimeout(650);
-      assert.deepEqual(await page.evaluate(()=>[g.koi.spins,rig.wheel.resolved,rig.wheel.stopped]),[1,1,3]);
-      await page.setViewportSize({width:390,height:844});
-      await page.locator('#lantern-spin').click();await page.waitForFunction(()=>rig.wheel.resolved===2);
-      await shot('slots-mobile');await page.reload();
-      await page.waitForFunction(()=>window.g?.koi.festival);
-      assert.deepEqual(await page.evaluate(()=>[g.koi.festival.auto,g.koi.festival.turbo]),[false,true]);
-      assert.deepEqual(errors,[]);assert.deepEqual(ranked,[]);console.log('Manual desktop, phone, settings reload OK');return;
-    }
     const target=Number(process.env.KR_SPRINT_WPM);
     if(target) {
       const bonus={40:[4,1,1,0],70:[8,1,2,0],100:[12,1,3,0],130:[18,2,4,0],160:[26,2,5,1],200:[36,3,6,1]};
@@ -196,10 +177,10 @@ fs.mkdirSync(out,{recursive:true});
     if(festival){
       assert.equal(await page.evaluate(()=>!!g.scene.getObjectByName('koi-wheel')),false);
       assert.equal(await page.locator('.koi-wheel-rules').isVisible(),false);
-      const bloom=page.locator('#lantern-book > button').nth(8);
-      await bloom.click();
-      assert.equal(await bloom.getAttribute('aria-pressed'),'true');
-      assert.equal(await page.evaluate(()=>g.koi.festival.next),8);
+      assert.equal(await page.locator('#lantern-book > .lantern-tile').count(),12);
+      assert.equal(await page.locator('#lantern-options, #lantern-auto, #lantern-turbo, #lantern-dark, #lantern-spin').count(),0);
+      await page.locator('#lantern-book > .lantern-tile').nth(8).click();
+      assert.equal(await page.evaluate(()=>g.koi.festival.next),0);
     }
     await shot('rules');
     await page.locator('#settings-button').click();
@@ -302,7 +283,7 @@ fs.mkdirSync(out,{recursive:true});
     await shot('paced');
     await page.waitForFunction(()=>mintAudit.falls>=15,null,{timeout:2000});
     const mintAudit=await page.evaluate(()=>window.mintAudit);
-    if(festival)assert.equal(mintAudit.gifts[0],8);
+    if(festival)assert.equal(mintAudit.gifts[0],0);
     console.log({firstRun,secondRun,slow,fast,mintAudit});
     assert.equal(mintAudit.starts,15);assert.equal(mintAudit.wrong,0);assert.ok(mintAudit.worst<.2);
     // Word 15 queues a rear stack, not a guaranteed payout. Let the

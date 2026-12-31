@@ -42,6 +42,8 @@ varying vec3 face;
 varying vec3 n;
 varying vec3 props;
 varying float screenY;
+const vec3 SPEC_DIR = normalize(vec3(-.44,0.,.86));
+const vec3 KEY_DIR = normalize(vec3(-.57,.82,.39));
 void main() {
   if(screenY>=well) discard;
   vec3 rgb;
@@ -54,7 +56,7 @@ void main() {
     rgb+= vec3(.16,.15,.13)*pow(max(0.,1.-abs(streak)*4.),3.);
     rgb=mix(rgb,vec3(1.,.84,.42),.63*smoothstep(.479,.497,r));
   } else {
-    float spec=pow(max(0.,dot(normalize(n),normalize(vec3(-.44,0.,.86)))),12.);
+    float spec=pow(max(0.,dot(normalize(n),SPEC_DIR)),12.);
     float ridge=sin(atan(local.z,local.x)*80.);
     float rim=smoothstep(.059,.079,abs(local.y));
     rgb=mix(vec3(.4,.13,.024),vec3(.99,.54,.06),.4+.34*ridge+.23*n.z);
@@ -72,7 +74,7 @@ void main() {
     vec3 enamel=tint*lum+vec3(.83,.74,.57)*smoothstep(.72,1.07,lum);
     rgb=mix(rgb,enamel,1.-smoothstep(.393,.416,length(local.xz)));
   }
-  gl_FragColor=vec4(rgb*props.y*(.89+.14*max(0.,dot(n,normalize(vec3(-.57,.82,.39))))),1.);
+  gl_FragColor=vec4(rgb*props.y*(.89+.14*max(0.,dot(n,KEY_DIR))),1.);
 }`;
 // Depth-tested contact decals also shade the course *below* a stacked coin.
 const shadeVertex=project+`
@@ -144,6 +146,10 @@ export class MedalBatch {
       this.size.setX(i,appear*appear*(3-2*appear));i++;
     }
     this.meshes[0].geometry.instanceCount=this.meshes[1].geometry.instanceCount=i;
+    // Upload only the active slice of instanced attributes instead of the entire 1104-slot capacity.
+    this.pose.clearUpdateRanges(); this.pose.addUpdateRange(0, i * 4);
+    this.info.clearUpdateRanges(); this.info.addUpdateRange(0, i * 4);
+    this.size.clearUpdateRanges(); this.size.addUpdateRange(0, i);
     this.pose.needsUpdate=this.info.needsUpdate=this.size.needsUpdate=true;
   }
   dispose() {

@@ -32,7 +32,7 @@ test('simultaneous events retain the latest six receipts without pooling payouts
  const r=start(),f=r.festival;
  for(let i=0;i<7;i++)f.land(r,0,false);
  f.land(r,1,true);f.land(r,2,true);
- assert.equal(f.history.length,6);assert.match(f.history[0],/Kite/);assert.match(f.history[1],/Bell/);
+ assert.equal(f.history.length,6);assert.match(f.history[0],/Seven/);assert.match(f.history[1],/Bell/);
  assert.equal(r.balls,2);assert.equal(r.spins,1);
  r.reset();assert.equal(f.history.length,0);
 });
@@ -72,12 +72,14 @@ if(require('node:vm').SourceTextModule)test('festival reserves the entire stack 
  const stack=b.disks.filter(c=>c.tower===4);
  assert.equal(stack.length,40);assert.equal(new Set(stack.map(c=>c.y)).size,8);
 });
-test('a wish only changes the next minted seal, never the chute or the album',()=>{
+test('minted seals rotate automatically and land in order regardless of chute',()=>{
  const r=start(),f=r.festival;
- assert.equal(f.wish(12),false);assert.equal(f.wish(8),true);
- assert.equal(f.next,8);assert.equal(f.mint('gold'),undefined);assert.equal(f.mint('common'),8);
- assert.equal(f.next,1);assert.equal(f.album,0);assert.equal(f.wish(9),false);
- f.land(r,8,false);assert.equal(f.album,0);
- for(const source of [0,1,2,3]){const goal=f.target;for(let i=0;i<goal;i++)f.signal(r,source);}
- assert.equal(f.wish(7),true);assert.equal(f.next,7);
+ assert.equal(f.next,0);
+ assert.equal(f.mint('gold'),undefined);
+ assert.equal(f.mint('common'),0);
+ assert.equal(f.next,1);assert.equal(f.album,0);
+ f.land(r,0,false);assert.equal(f.album,0);
+ assert.equal(f.mint('gold'),undefined);
+ assert.equal(f.mint('gold'),1);
+ assert.equal(f.next,2);
 });

@@ -2,15 +2,11 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {open,load}=require('./helpers/koi-world');
 function memory(){const data=new Map();return {getItem:k=>data.has(k)?data.get(k):null,setItem:(k,v)=>data.set(k,String(v))};}
-test('festival settings persist audio, dark mode, initials and local high scores',()=>{
+test('festival settings persist SFX volume',()=>{
   const store=memory(),{Festival}=load('lantern'),f=new Festival(store);
-  f.setSfx(.35);f.setDark(true);
-  assert.equal(f.setInitials('q-7z'),'Q7Z');
-  f.submitScore(84);f.submitScore(120);
+  f.setSfx(.35);
   const g=new Festival(store);
-  assert.equal(g.sfx,.35);assert.equal(g.dark,true);
-  assert.equal(g.initials,'Q7Z');
-  assert.deepEqual(g.scores,[{name:'Q7Z',value:120}]);
+  assert.equal(g.sfx,.35);
 });
 test('claw spends ten bank, pays common and rare loot, and three keycards open the vault',async t=>{
   const {r}=await open(t),{Festival}=load('lantern'),f=new Festival();r.festival=f;

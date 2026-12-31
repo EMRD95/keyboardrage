@@ -70,6 +70,7 @@ export type ThreeThemeRuntime = {
   setVisible: (visible: boolean) => void;
   resize: (info: ThreeThemeResizeInfo) => void;
   update: (info: ThreeThemeUpdateInfo) => void;
+  renderUnderlay?: (renderer: THREE.WebGLRenderer) => void;
   updateColors?: (info: ThreeThemeColorInfo) => void;
   dispose?: () => void;
   ready?: (info?: ThreeThemeReadyInfo) => Promise<void>;

@@ -25,6 +25,7 @@ export const koiRushTheme: CustomThreeThemeDefinition = {
       setVisible(value) { visible = value; view?.setVisible(value); },
       resize(info) { size=info; view?.resize(info); },
       update(info) { if (visible && !document.hidden && info.deltaTime>0) view?.update(info); },
+      renderUnderlay(renderer) { if (visible) view?.renderUnderlay?.(renderer); },
       resetEffects() { view?.resetEffects?.(); },
       dispose() { disposed=true; view?.dispose?.(); view=undefined; }
     };

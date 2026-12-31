@@ -43,6 +43,10 @@ export class Pace {
   private last = -Infinity;
 
   get tier() { return level(Math.min(this.average,this.slowest/.85)); }
+  get cleanWpm() {
+    if (!this.average) return 0;
+    return Number.isFinite(this.slowest) ? Math.min(this.average, Math.floor(this.slowest / .85 + 1e-6)) : this.average;
+  }
   get volley() { return level(this.wpm); }
   get idle() { return Math.max(0,this.time-this.last); }
   get fuse() { return Math.max(0,Math.min(1,(BREAK-this.idle)/1200)); }
@@ -102,6 +106,7 @@ export class Pace {
 /** Game-owned. Only the table can consume a credit, only after finding an empty inlet. */
 export class KoiRun {
   festival?:import('./lantern.js').Festival;
+  jackpot?:import('./jackpot.js').JackpotState;
   streak = 0;
   pending = 0;
   marked = 0;
@@ -117,7 +122,7 @@ export class KoiRun {
   lastSprint = 0;
   sprintFeed = 0;
   sprintKoi = 0;
-  receipt?:ReturnType<typeof sprintReceipt>;
+  receipt?: { tier: number; prizes: readonly [number, number, number, number]; text: string };
   private receiptTime=0;
   sprintTime = 0;
   sprintId = 0;
@@ -144,19 +149,34 @@ export class KoiRun {
       if (Number.isFinite(this.pace.idle) && this.pace.idle+offset>=BREAK) this.streak = this.rush = 0;
       const won = this.pace.hit(offset);
       if (won) {
-        this.receipt=sprintReceipt(won);
-        this.receiptTime=RECEIPT_MS;
-        this.lastSprint=this.receipt.tier;
-        if(won>0) {
-          this.sprintTime=CLEAR_HOLD;
+        if (this.jackpot) {
+          const achieved = this.pace.cleanWpm || this.pace.average || this.pace.wpm;
+          const stake = this.jackpot.queueStreak(achieved);
+          this.lastSprint = achieved;
+          this.sprintTime = CLEAR_HOLD;
           this.sprintId++;
-          const [drops,spins,balls,towers]=this.receipt.prizes;
-          this.pending+=drops;
-          this.sprintFeed+=drops;
-          if(this.lastSprint>=100){this.marked++;this.sprintKoi++;}
-          this.spins+=spins;
-          this.balls+=balls;
-          this.towers+=towers;
+          this.spins++;
+          this.receipt = {
+            tier: achieved,
+            prizes: [0, 1, 0, 0] as const,
+            text: `15s · ${achieved} WPM · ${stake.label} spin`,
+          };
+          this.receiptTime = RECEIPT_MS;
+        } else {
+          this.receipt=sprintReceipt(won);
+          this.receiptTime=RECEIPT_MS;
+          this.lastSprint=this.receipt.tier;
+          if(won>0) {
+            this.sprintTime=CLEAR_HOLD;
+            this.sprintId++;
+            const [drops,spins,balls,towers]=this.receipt.prizes;
+            this.pending+=drops;
+            this.sprintFeed+=drops;
+            if(this.lastSprint>=100){this.marked++;this.sprintKoi++;}
+            this.spins+=spins;
+            this.balls+=balls;
+            this.towers+=towers;
+          }
         }
       }
       this.charge = typed / length;
@@ -187,6 +207,7 @@ export class KoiRun {
   }
 
   value(tier:Tier) {
+    if (this.jackpot) return 1;
     const volley=(this.streak+1)%STREAK===0 ? this.pace.volley : 0;
     return WORTH[tier]*(this.rush>0?2:1)+volley;
   }
@@ -197,6 +218,18 @@ export class KoiRun {
     this.charge = 0;
     this.warning = 0;
     if (!clean) { this.streak = 0; return; }
+    if (this.jackpot) {
+      // Word-only play pays 1 coin and drops 1 physical coin (engineered < 1.0 RTP long-term).
+      // Only completing 15s error-free streaks unlocks the slot machine for real gains.
+      this.treasure = Math.max(0, this.treasure - this.jackpot.wordCost);
+      this.streak++;
+      this.pending += 1;
+      this.lastReward = 1;
+      this.mints.push({ ...this.focus, text: text.trim(), tier });
+      this.successId++;
+      this.drive = 1;
+      return;
+    }
     // Pay once per play, never per bonus drop. Keep practice open at zero.
     this.treasure=Math.max(0,this.treasure-2);
     const feed = this.value(tier);
@@ -219,6 +252,7 @@ export class KoiRun {
   tick(ms: number) {
     if (ms <= 0 || !Number.isFinite(ms)) return;
     this.festival?.tick(ms);
+    this.jackpot?.tick(ms);
     if(this.pace.tick(ms)) this.streak = this.rush = 0;
     this.sprintTime = Math.max(0,this.sprintTime-ms);
     if(this.receipt && (this.receiptTime-=ms)<=0)this.receipt=undefined;
@@ -229,6 +263,7 @@ export class KoiRun {
 
   reset() {
     this.festival?.reset();
+    this.jackpot?.reset();
     this.started = this.armed = this.dirty = false;
     this.warning = this.lastCost = 0;
     this.pace.clear();this.pace.fall = 24;
@@ -239,26 +274,28 @@ export class KoiRun {
 }
 type Entry = { text: string; rank: number; tier: Tier };
 const bands: Tier[] = ['common','silver','gold'];
-const weights = [60,28,12];
+const defaultWeights: readonly [number, number, number] = [60,28,12];
 
 export class KoiWords {
   private pools: Entry[][] = [[],[],[]];
   private total: number;
-  constructor(words: string[], limit = 10000) {
+  private weights: readonly [number, number, number];
+  constructor(words: string[], limit = 10000, weights: readonly [number, number, number] = defaultWeights) {
+    this.weights = weights;
     words.slice(0,limit).forEach((value,i) => {
       const text = value?.trim().normalize('NFC');
       if (!text) return;
       const k = i < 200 ? 0 : i < 1000 ? 1 : 2;
       this.pools[k].push({ text, rank: i+1, tier: bands[k] });
     });
-    this.total = this.pools.reduce((n, pool, i) => n + (pool.length ? weights[i] : 0), 0);
+    this.total = this.pools.reduce((n, pool, i) => n + (pool.length ? this.weights[i] : 0), 0);
     if (!this.total) throw new RangeError('No playable words');
   }
   pick(random = Math.random) {
     let draw = random() * this.total;
     for (let k=0; k<3; k++) {
       const pool = this.pools[k];
-      if (pool.length && (draw -= weights[k]) < 0) return pool[Math.floor(random()*pool.length)];
+      if (pool.length && (draw -= this.weights[k]) < 0) return pool[Math.floor(random()*pool.length)];
     }
     throw new RangeError('Invalid word draw');
   }
@@ -280,14 +317,18 @@ export function streamStep(y: number, speed: number, elapsed: number, reduced: b
   return travel + Math.max(0,260-y-travel,margin*(reduced ? 1 : 1-Math.exp(-dt/145)));
 }
 
-export function wordPose(aspect:number, fraction:number, width:number, lane:number, active:boolean) {
+export function wordPose(aspect:number, fraction:number, width:number, lane:number, active:boolean, compact=false) {
   const portrait=aspect<.86;
-  const top=portrait?.127:.051;
-  const bottom=portrait?.351:.445;
-  const allowed=portrait?.72:.41;
-  const size=(bottom-top)/7.5 * (active ? .93 : .77);
+  // Compact (Koi Jackpot): spread words cleanly across the entire upper half of the screen
+  // with generous vertical spacing so consecutive rows never stack or touch.
+  const top=compact?(portrait?.065:.042):(portrait?.127:.051);
+  const bottom=compact?(portrait?.37:.41):(portrait?.351:.445);
+  const allowed=compact?(portrait?.86:.62):(portrait?.72:.41);
+  const size=(bottom-top)/(compact?8.2:7.5) * (active ? (compact?1.0:.93) : (compact?.74:.77));
   const scale=Math.min(size/48,aspect*allowed/width);
-  const side=Math.min(.30/aspect,portrait?.07:.121, Math.max(0,(allowed-width*scale/aspect)*.5));
+  const side=compact
+    ? Math.min(.38/aspect,portrait?.12:.21, Math.max(0,(allowed-width*scale/aspect)*.5))
+    : Math.min(.30/aspect,portrait?.07:.121, Math.max(0,(allowed-width*scale/aspect)*.5));
   const x=.5+lane*side;
   const y=top+fraction*(bottom-top);
   const fade=Math.min(1,Math.max(0,1+fraction*7.5));

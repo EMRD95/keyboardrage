@@ -54,3 +54,4 @@ coverage/
 # Security-sensitive — kept in private repo
 AUDIT_REPORT.md
 docs/SECURE_LEADERBOARD_ANTI_CHEAT_IMPLEMENTATION.md
+/public/jackpot*.js

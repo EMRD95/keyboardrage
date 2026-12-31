@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { KoiRun, KoiWords, crossingMs, wordPose, paintWord, streamStep } from './koi-engine.js';
+import { JACKPOT_WORD_WEIGHTS } from './jackpot.js';
 import { ArcadeEngine } from './arcade-engine.js';
 import { PusherEngine, DELUXE_PUSHER_POLICY, type Tier } from './pusher-engine.js';
 import { PusherWordEffects } from './pusher-word-effects.js';
@@ -229,7 +230,7 @@ class Game {
   private semanticDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private theme: string = (() => {
     const pusherQuery = new URLSearchParams(window.location.search).get('pusher');
-    const savedTheme = (pusherQuery === '4' || pusherQuery === '3') ? 'koi-rush' : pusherQuery === '2' ? 'coin-pusher-deluxe' : pusherQuery === '1' ? 'coin-pusher' : localStorage.getItem('theme');
+    const savedTheme = (pusherQuery === '5' || pusherQuery === '4' || pusherQuery === '3') ? 'koi-rush' : pusherQuery === '2' ? 'coin-pusher-deluxe' : pusherQuery === '1' ? 'coin-pusher' : localStorage.getItem('theme');
     return savedTheme && (THEME_OPTIONS.some(t => t.id === savedTheme) || savedTheme === 'custom-youtube') ? savedTheme : DEFAULT_THEME;
   })();
   private frequencyLimit: number = (() => {
@@ -1060,7 +1061,8 @@ class Game {
     };
     if(this.language!==requestedLanguage || this.theme!==requestedTheme)return;
     if (this.theme === 'koi-rush') {
-      this.koiWords = new KoiWords(data.words, this.frequencyLimit);
+      const isJackpot = new URLSearchParams(window.location.search).get('pusher') === '5';
+      this.koiWords = new KoiWords(data.words, this.frequencyLimit, isJackpot ? JACKPOT_WORD_WEIGHTS : undefined);
       return;
     }
     if((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe'))this.pusherWords=data.words.slice(0,10000);
@@ -1898,7 +1900,7 @@ class Game {
     if (this.theme === 'koi-rush') {
       const vw = this.camera.right - this.camera.left, vh = this.camera.top - this.camera.bottom;
       const active = word === this.words[0];
-      const pose = wordPose(vw/vh, word.y/LOGICAL_HEIGHT, width, word.x, active);
+      const pose = wordPose(vw/vh, word.y/LOGICAL_HEIGHT, width, word.x, active, !!this.koi.jackpot);
       word.sprite.visible = pose.fade > 0;
       if (!word.sprite.visible) return;
       const scale = vh * pose.scale;
@@ -1974,14 +1976,28 @@ class Game {
     }
 
     if (this.mode === 'arcade' && this.theme !== 'koi-rush') this.arcadeUI.update(this.arcade.snapshot(), this.pause, this.words[0]?.arcade);
+    const activeTheme = this.threeThemeInstances.get(this.theme);
+    const renderFrame = () => {
+      if (activeTheme?.renderUnderlay) {
+        const prevAuto = this.renderer.autoClear;
+        this.renderer.autoClear = false;
+        this.renderer.clear();
+        activeTheme.renderUnderlay(this.renderer);
+        this.renderer.clearDepth();
+        this.renderer.render(this.scene, this.camera);
+        this.renderer.autoClear = prevAuto;
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
+    };
     if (this.pause || this.isGameOver) {
-      this.renderer.render(this.scene, this.camera);
+      renderFrame();
       return;
     }
 
     this.timeElapsed += deltaTime;
     if (this.theme === 'koi-rush') {
-      this.renderer.render(this.scene, this.camera);
+      renderFrame();
       this.animationFrame = requestAnimationFrame(this._boundAnimate);
       return;
     }

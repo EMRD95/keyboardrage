@@ -1,35 +1,18 @@
 import { COLORS, FAMILIES, GIFTS, type Festival } from './lantern.js';
 
-// One sheet for the instanced coins, cabinet preview and collection book.
-const seals=[
-  'M0 32L-39 -10Q0 -53 39 -10Z M-18 -18L0 27L-10 -20Z M18 -18L0 27L10 -20Z',
-  'M-34 19C-12 -2 -32 -24 -5 -27V-35H5V-27C32 -24 12 -2 34 19Z M-10 24H10Q0 45 -10 24',
-  'M0 -39L29 -9L0 25L-29 -9Z M-21 -10H0V-32Z M0 -9H22L0 17Z M0 24L13 33L-10 37Z',
-  'M-30 0A30 30 0 1 0 30 0A30 30 0 1 0 -30 0 M-22 -1Q-9 -19 6 -21Q-17 -25 -22 -1',
-  'M-16 29Q-57 -6 -27 -18Q-19 -37 -7 -28Q0 -40 9 -28Q22 -36 28 -18Q55 -7 16 29Z M-17 -15L-6 22L-11 -16Z M17 -15L6 22L11 -16Z',
-  'M-35 15H36L21 30H-19Z M-3 9V-38L-30 9Z M3 9V-28L30 9Z',
-  'M-30 31Q-43 -28 32 -32Q35 33 -21 29L20 -19Z',
-  'M-5 -14Q-39 -21 -30 12Q-24 38 0 29Q28 39 31 5Q33 -20 2 -14L8 -34H0Z M6 -20Q10 -38 34 -29Q24 -16 6 -20',
-  'M0 -18C-34 -51 -54 -2 -21 1C-54 25 -10 49 0 19C14 52 51 24 22 1C53 -4 35 -48 0 -18 M-8 0A8 8 0 1 0 8 0A8 8 0 1 0 -8 0',
-  'M12 -35A36 36 0 1 0 33 17Q-14 21 12 -35',
-  'M0 -39L10 -12L39 -12L16 6L24 33L0 17L-24 33L-16 6L-39 -12L-10 -12Z',
-  'M-22 0A22 22 0 1 0 22 0A22 22 0 1 0 -22 0 M0 -42L7 -27H-7Z M0 42L7 27H-7Z M-42 0L-27 7V-7Z M42 0L27 7V-7Z M30 30L15 24L24 15Z M-30 -30L-15 -24L-24 -15Z M30 -30L15 -24L24 -15Z M-30 30L-15 24L-24 15Z'
-];
+// Gift badges reuse the six reel faces so every seal reads like the slot machine.
+const GIFT_SYMBOL=[2,4,0,5,1,3,4,0,2,5,1,3];
 export function giftSheet(){
   const sheet=document.createElement('canvas');sheet.width=512;sheet.height=384;
   const c=sheet.getContext('2d')!;
-  seals.forEach((path,id)=>{
+  const reels=slotSheet();
+  for(let id=0;id<12;id++){
     c.save();c.translate(64+128*(id%4),64+128*Math.floor(id/4));
-    const glaze=c.createLinearGradient(-24,-48,32,55);
-    glaze.addColorStop(0,COLORS[Math.floor(id/3)]);glaze.addColorStop(1,'#101735');
-    c.fillStyle=glaze;c.beginPath();c.arc(0,0,64,0,Math.PI*2);c.fill();
-    for(const radius of [59,49]){
-      c.strokeStyle=radius===59?'#ffde87':'#fff6bb';c.lineWidth=radius===59?7:2;
-      c.beginPath();c.arc(0,0,radius,0,Math.PI*2);c.stroke();
-    }
-    c.shadowColor='#210f36';c.shadowBlur=6;c.shadowOffsetY=3;
-    c.fillStyle='#fffae1';c.fill(new Path2D(path),'evenodd');c.restore();
-  });
+    c.fillStyle='#0c1a24';c.beginPath();c.arc(0,0,60,0,Math.PI*2);c.fill();
+    c.strokeStyle=COLORS[Math.floor(id/3)];c.lineWidth=6;c.beginPath();c.arc(0,0,56,0,Math.PI*2);c.stroke();
+    c.drawImage(reels,GIFT_SYMBOL[id]*128,0,128,128,-50,-50,100,100);
+    c.restore();
+  }
   return sheet;
 }
 function icon(c:CanvasRenderingContext2D,sheet:HTMLCanvasElement,id:number,x:number,y:number,d:number){
@@ -87,10 +70,6 @@ export function festivalPanel(c:CanvasRenderingContext2D,w:number,h:number,f:Fes
   const x0=Math.max(h*.14,4);
   // Left: next seal colour + charge. A simple gift box replaces the detailed seal.
   const gx=x0+d/2;
-  if(f.chosen>=0){
-    c.strokeStyle='#ffe89a';c.lineWidth=Math.max(1.5,h*.035);
-    c.beginPath();c.arc(gx,h*.5,d*.72,0,Math.PI*2);c.stroke();
-  }
   giftGlyph(c,gx,h*.5,d*.46,COLORS[Math.floor(f.next/3)]);
   const charge=`${f.charge}/4`,chargeSize=h*.34;
   const cw=measure(charge,chargeSize);
@@ -141,20 +120,10 @@ export function festivalPanel(c:CanvasRenderingContext2D,w:number,h:number,f:Fes
     num(tideTimer,x,h*.5,tSize,'#8ff5ef','left');
   }
 }
-export function gallery(sheet:HTMLCanvasElement,f:Festival,score?:()=>number){
+export function gallery(sheet:HTMLCanvasElement,f:Festival){
   const book=document.createElement('section');book.id='lantern-book';
-  const line=(s:string)=>{const p=document.createElement('small');p.textContent=s;book.append(p);};
+  const line=(s:string,parent:HTMLElement=book)=>{const p=document.createElement('small');p.textContent=s;parent.append(p);};
   const iconSvg=(paths:string)=>`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths}"/></svg>`;
-  const controls=document.createElement('section');controls.id='lantern-options';
-  for(const [key,name] of [['auto','Auto spin'],['turbo','Turbo reels']] as const){
-    const toggle=document.createElement('button');toggle.type='button';toggle.id='lantern-'+key;
-    const paint=()=>{toggle.textContent=name+(f[key]?' · On':' · Off');toggle.setAttribute('aria-pressed',String(f[key]));};
-    toggle.onclick=()=>{f.setOption(key,!f[key]);paint();};paint();controls.append(toggle);
-  }
-  const dark=document.createElement('button');dark.type='button';dark.id='lantern-dark';
-  const paintDark=()=>{dark.innerHTML=iconSvg(f.dark?'M12 3v2m0 14v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M3 12h2m14 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z':'M20 14.5A8 8 0 0 1 9.5 4 7 7 0 1 0 20 14.5Z');dark.setAttribute('aria-label','Dark mode');dark.setAttribute('aria-pressed',String(f.dark));dark.title='Dark mode';};
-  dark.onclick=()=>{f.setDark(!f.dark);paintDark();};paintDark();controls.append(dark);
-  book.append(controls);
   const audio=document.createElement('section');audio.id='lantern-audio';
   const slider=(key:'sfx',icon:string)=>{
     const label=document.createElement('label');label.className='lantern-slider';
@@ -167,54 +136,42 @@ export function gallery(sheet:HTMLCanvasElement,f:Festival,score?:()=>number){
   };
   slider('sfx','M4 9h4l5-4v14l-5-4H4Z M16 9q3 3 0 6m3-9q6 6 0 12');
   book.append(audio);
-  const hi=document.createElement('section');hi.id='lantern-score';
-  const initials=document.createElement('input');initials.id='lantern-initials';initials.maxLength=3;initials.value=f.initials;
-  initials.setAttribute('aria-label','High score initials');initials.autocomplete='off';initials.spellcheck=false;
-  initials.oninput=()=>{initials.value=initials.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3);f.setInitials(initials.value);};
-  const submit=document.createElement('button');submit.type='button';submit.id='lantern-submit';submit.title='Submit high score';
-  submit.innerHTML=iconSvg('M8 21h8m-4-4v4M6 4h12v5a6 6 0 0 1-12 0V4Z M6 6H4a3 3 0 0 0 3 4 M18 6h2a3 3 0 0 1-3 4');
-  submit.setAttribute('aria-label','Submit high score');
-  const best=document.createElement('small');best.id='lantern-best';
-  const renderScores=()=>{best.textContent=f.scores.map(s=>`${s.name} ${s.value}`).join(' · ');};
-  submit.onclick=()=>{f.submitScore(score?score():0);renderScores();};
-  renderScores();hi.append(initials,submit,best);book.append(hi);
-  line('Lucky 7s · Every 10 clean words earn a spin. Auto off lets you tap the left machine. Turbo changes speed, not prizes.');
-  line('Center row only. Any pair: +3 bank. Three 7s: +50 and a tower. Clovers: a Koi. Cherries: 6 drops. BARs: a tower. Bells: 2 balls. Diamonds: +20.');
-  line('Claw: 10 bank per grab. Common: 4 drops. Rare: 10 drops, a Koi and a ball. Keycard: one of three colours; all three open the vault for +100, a tower and 3 spins.');
-  line('Clean words charge the next seal: white 1, teal 2, gold 3. At 4 the word becomes a gift coin. Only the center chute opens it.');
   const label=document.querySelector('#koi-rules label')!;
   const original=label.textContent;label.textContent='Lantern Festival · Gift album';
-  const status=document.createElement('small');status.setAttribute('role','status');book.append(status);
   const tiles=GIFTS.map(([name,prize],id)=>{
     if(id%3===0){const title=document.createElement('b');title.textContent=FAMILIES[id/3];book.append(title);}
-    const tile=document.createElement('button'),image=document.createElement('canvas');image.width=image.height=80;
-    tile.type='button';tile.onclick=()=>{if(f.wish(id))update();};
+    const tile=document.createElement('div'),image=document.createElement('canvas');image.width=image.height=80;
+    tile.className='lantern-tile';
     icon(image.getContext('2d')!,sheet,id,0,0,80);
     const reward=document.createElement('small');reward.textContent=prize;
     tile.append(image,name,reward);book.append(tile);return tile;
   });
-  line('Each new set pays 25. All twelve: 100, a tower and 3 spins. Duplicates pay their prize plus 2. Only your album, scores and settings are saved on this browser.');
-  line('Voyage: 6 clean words launch 10 drops. Bank 8 coins in 18s for 2 balls. Finish 2 balls in 20s for a spin. Stop all three reels within 24s for a wish recharge and Tide (+1 per center coin for 12s).');
-  line('Finales repeat in order: Wind gives a tower and a Koi, Sea gives 3 Koi, Garden adds 30 and a Koi, Sky extends Tide to 18s and gives a Koi.');
-  line('HOLD holds the pusher. TILT nudges the bed with a cooldown. CLAW buys a grab. None of them guarantees a payout.');
+  const more=document.createElement('details');
+  const summary=document.createElement('summary');summary.textContent='Lantern details';more.append(summary);
+  line('Lucky 7s · 10 clean streak = spin · center row only.');
+  line('Pair +3 · 777 +50 & tower · Clover koi · Cherry 6 drops · Bell 2 balls · BAR tower · Diamond +20.');
+  line('Claw 10 · 4 drops / 10 drops + koi + ball / keycard · 3 colours = +100, tower, 3 spins.');
+  line('Set +25 · all 12 +100, tower, 3 spins · duplicate +2.',more);
+  line('Charge · white/teal/gold 1/2/3 · 4 = stamped word coin · center chute only.',more);
+  line('Voyage · 6 clean = 10 drops · 8 center/18s = 2 balls · 2 pinball/20s = spin · 1 slot/24s = finale + Tide.',more);
+  line('Finales · Wind tower + koi · Sea 3 koi · Garden +30 + koi · Sky Tide 18s + koi.',more);
+  line('HOLD freezes · TILT nudges 2.4s · CLAW spends 10.',more);
+  line('Saved · album, keycards, SFX. Bank and pending reset on reload.',more);
+  book.append(more);
   const journal=document.createElement('small');journal.style.whiteSpace='pre-line';
   book.append(journal);
   label.after(book);
-  document.body.classList.toggle('lantern-dark',f.dark);
   let previous='';
   function update(){
-    const key=`${f.album}:${f.chosen}:${f.wishReady}:${f.revision}:${f.cards}`;
+    const key=`${f.album}:${f.revision}:${f.cards}`;
     if(previous===key)return;previous=key;
     journal.textContent=f.history.length?['Recent events',...f.history].join('\n'):'';
-    status.textContent=!f.wishReady?'Finish a Voyage to recharge your wish.':f.chosen<0?
-      'Wish ready. Pick the next seal below, then push it into the center.':`Next seal: ${GIFTS[f.chosen][0]}. Select again to cancel.`;
     tiles.forEach((tile,i)=>{
       const owned=!!(f.album&(1<<i));tile.classList.toggle('owned',owned);
-      tile.disabled=!f.wishReady;tile.setAttribute('aria-pressed',String(f.chosen===i));
       tile.querySelector('canvas')!.setAttribute('aria-label',owned?'Collected':'Missing');
     });
   }
-  return {update,dispose(){book.remove();label.textContent=original;document.body.classList.remove('lantern-dark');}};
+  return {update,dispose(){book.remove();label.textContent=original;}};
 }
 
 // Classic fruit-machine reel faces, drawn once and shared by the cabinet.

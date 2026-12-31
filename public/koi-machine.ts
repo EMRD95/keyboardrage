@@ -1,5 +1,9 @@
 import { Festival } from './lantern.js';
 import { giftSheet, gallery, festivalPanel, lanterns, slotSheet } from './koi-festival-art.js';
+import { JACKPOT_START_BANK, JackpotSlots, JackpotState } from './jackpot.js';
+import { JackpotCabinet, createJackpotGallery, jackpotLayout, jackpotMarquee } from './jackpot-slots.js';
+import { JackpotTable } from './jackpot-table.js';
+import { JackpotStage } from './jackpot-stage.js';
 import * as THREE from 'three';
 import type { ThreeThemeContext, ThreeThemeRuntime, ThreeThemeResizeInfo } from './themes/types.js';
 import { Wings, housings } from './koi-wings.js';
@@ -29,34 +33,46 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
   const backdrop=new Panel(group,-90), motor=new Panel(group,-83), sign=new Panel(group,-54);
   const meter=new Panel(group,-53), prompt=new Panel(group,-52), counter=new Panel(group,-50);
   const fuse=new Panel(group,-51,'koi-fuse');
-  if(new URLSearchParams(location.search).get('pusher')==='4' && !r.festival){
+  const pusherParam=new URLSearchParams(location.search).get('pusher');
+  if(pusherParam==='5' && !r.jackpot){
+    let store:Storage|undefined;
+    try{store=window.localStorage;}catch{/* Storage blocked. */}
+    r.jackpot=new JackpotState(store);
+    if(r.words===0 && r.treasure===20)r.treasure=JACKPOT_START_BANK;
+  } else if(pusherParam==='4' && !r.festival){
     let store:Storage|undefined;
     try{store=window.localStorage;}catch{/* Storage blocked. */}
     r.festival=new Festival(store);
   }
-  const festival=r.festival;
+  const jackpot=r.jackpot;
+  const festival=jackpot?undefined:r.festival;
   const sheet=festival?giftSheet():undefined;
-  const album=sheet && festival?gallery(sheet,festival,()=>r.treasure):undefined;
-  const metal=new MedalBatch(group,art.sakura,art.prize,sheet);
+  const album=sheet && festival?gallery(sheet,festival):undefined;
+  const metal=jackpot?undefined:new MedalBatch(group,art.sakura,art.prize,sheet);
   const lamps=festival?new Panel(group,-86):undefined;
   let lastLamps='';
   const gauge=new Gauge(group);
   const effects=new Feedback(group);
-  const table=new KoiTable(world,(x,value)=>{r.collect(value);effects.collect(x,value);});
-  festival?.decorate(table);
-  const pin=new PinBoard(), wheel=festival?new Slots():new Wheel();
-  const wings=new Wings(group,festival?slotSheet():undefined);
-  const spin=festival?document.createElement('button'):undefined;
-  if(spin && wheel instanceof Slots){
-    spin.type='button';spin.id='lantern-spin';spin.setAttribute('aria-label','Spin the reels');
-    spin.onpointerdown=e=>{e.preventDefault();e.stopPropagation();};
-    spin.onclick=()=>{if(!festival?.auto)wheel.start(r);};
-    document.getElementById('game')!.append(spin);
+  const table=jackpot?undefined:new KoiTable(world,(x,value)=>{r.collect(value);effects.collect(x,value);});
+  const jackpotTable=jackpot?new JackpotTable(world,(x,value)=>{r.collect(value);effects.collect(x,value);}):undefined;
+  const jackpotStage=jackpot?new JackpotStage(ctx.renderer,art):undefined;
+  const activeTable=jackpotTable??table!;
+  festival?.decorate(table!);
+  const pin=jackpot?undefined:new PinBoard();
+  const wheel=jackpot?new JackpotSlots():festival?new Slots():new Wheel();
+  const jackpotCab=jackpot?new JackpotCabinet(group,art.sakura):undefined;
+  if(jackpotTable && jackpotCab && jackpotStage){
+    jackpotTable.onWordMint=(m,target)=>{
+      const p=jackpotStage.projectPoint(target.x,target.y,target.z,frame.w,frame.h);
+      jackpotCab.launchWordCoin(m.x*frame.w,m.y*frame.h,p.x,p.y,target.x,target.z,m.tier);
+    };
   }
-  const controls=festival?document.createElement('div'):undefined;
+  const jackpotBook=jackpot && jackpotCab?createJackpotGallery(jackpotCab.sheet,jackpot,r):undefined;
+  const wings=jackpot?undefined:new Wings(group,festival?slotSheet():undefined);
+  const controls=(festival||jackpot)?document.createElement('div'):undefined;
   let tilt:HTMLButtonElement|undefined,hold:HTMLButtonElement|undefined,claw:HTMLButtonElement|undefined;
   let clawTimer=0,lastCards=-1;
-  const release=()=>{table.hold(false);hold?.classList.remove('active');};
+  const release=()=>{activeTable.hold(false);hold?.classList.remove('active');};
   if(controls){
     controls.id='lantern-controls';
     const make=(id:string,label:string,icon:string,extra='')=>{
@@ -66,20 +82,23 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
     };
     tilt=make('lantern-tilt','Tilt table','<path d="M3 20h18M4 16 8 6h12l-4 10z"/><path d="M17 3v4m0 0-2-2m2 2 2-2"/>');
     hold=make('lantern-hold','Hold pusher','<path d="M8 5v14M16 5v14"/>');
-    claw=make('lantern-claw','Claw · 10 bank','<path d="M12 2v9M5 5h14M8 12v3a4 4 0 0 0 8 0v-3"/>','<span class="lantern-cards"><i></i><i></i><i></i></span>');
     const pad=document.createElement('div');pad.className='lantern-pad';pad.append(tilt,hold);
-    controls.append(pad,claw);
+    controls.append(pad);
+    if(festival){
+      claw=make('lantern-claw','Claw · 10 bank','<path d="M12 2v9M5 5h14M8 12v3a4 4 0 0 0 8 0v-3"/>','<span class="lantern-cards"><i></i><i></i><i></i></span>');
+      controls.append(claw);
+      claw.onclick=()=>{
+        const kind=festival.claw(r);
+        if(!kind)return;
+        claw!.classList.remove('grab');void claw!.offsetWidth;claw!.classList.add('grab');
+        window.clearTimeout(clawTimer);clawTimer=window.setTimeout(()=>claw?.classList.remove('grab'),520);
+      };
+    }
     document.getElementById('game')!.append(controls);
-    tilt.onclick=()=>{if(table.tilt()){tilt!.classList.remove('pulse');void tilt!.offsetWidth;tilt!.classList.add('pulse');}};
-    hold.addEventListener('pointerdown',()=>{table.hold(true);hold!.classList.add('active');});
+    tilt.onclick=()=>{if(activeTable.tilt()){tilt!.classList.remove('pulse');void tilt!.offsetWidth;tilt!.classList.add('pulse');}};
+    hold.addEventListener('pointerdown',()=>{activeTable.hold(true);hold!.classList.add('active');});
     for(const ev of ['pointerup','pointerleave','pointercancel'])hold.addEventListener(ev,release);
     window.addEventListener('blur',release);
-    claw.onclick=()=>{
-      const kind=festival!.claw(r);
-      if(!kind)return;
-      claw!.classList.remove('grab');void claw!.offsetWidth;claw!.classList.add('grab');
-      window.clearTimeout(clawTimer);clawTimer=window.setTimeout(()=>claw?.classList.remove('grab'),520);
-    };
   }
   const speed=document.getElementById('koi-wpm')!;
   const accessible=document.getElementById('koi-sprint')!;
@@ -90,7 +109,7 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
   let lastPace='';
   function syncPace() {
     const p=r.pace,seconds=Math.floor(p.elapsed/1000);
-    const message=r.receipt?.text??festival?.notice??'';
+    const message=r.receipt?.text??jackpot?.notice??festival?.notice??'';
     const stamp=`${p.wpm}:${p.tier}:${seconds}:${message}`;
     if(stamp===lastPace)return;
     lastPace=stamp;
@@ -113,13 +132,20 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
         }
       }
     }
-    const mh=unit*.84*HEIGHT*magnify(table.face);
-    motor.place(cx,y(table.face)-mh/2,near*magnify(table.face),mh);
-    const sw=near*(festival?.94:.77),sh=(deck-back)*.89,signTop=back-unit*.49;
-    wings.sync(frame,wheel,pin,r,motion.matches);
-    if(spin && festival){
-      const disabled=festival.auto || wheel.busy || !r.spins;
-      if(spin.disabled!==disabled)spin.disabled=disabled;
+    if(table){
+      const mh=unit*.84*HEIGHT*magnify(table.face);
+      motor.place(cx,y(table.face)-mh/2,near*magnify(table.face),mh);
+    } else {
+      motor.place(0,0,0,0);
+    }
+    const jRect=jackpot?jackpotLayout(frame):undefined;
+    const sw=jRect?Math.min(jRect.cabW*.92,680):near*(festival?.94:.77);
+    const sh=jRect?jRect.marqueeH:(deck-back)*.89;
+    const signTop=jRect?jRect.marqueeY:back-unit*.49;
+    if(jackpot && jackpotCab && wheel instanceof JackpotSlots){
+      jackpotCab.sync(dt,wheel,r,motion.matches);
+    } else if(wings && pin && !(wheel instanceof JackpotSlots)){
+      wings.sync(frame,wheel,pin,r,motion.matches);
     }
     if(claw && festival){
       const disabled=r.treasure<10;
@@ -130,26 +156,37 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
       }
     }
     syncPace();
-    const fKey=festival?`${festival.album}:${festival.revision}:${festival.chosen}:${festival.wishReady}:${festival.stage}:${festival.progress}:${festival.charge}:${festival.next}:${festival.notice}:${Math.ceil(festival.left/1000)}:${Math.ceil(festival.tide/1000)}`:'';
-    const key=`${fKey}:${r.streak%15}:${r.litGems}:${!!r.rush}:${!!r.warning}:${r.lastCost}:${r.dirty}:${r.receipt?.text??''}:${r.pending}`;
-    if (key!==lastSign) {
-      album?.update();
-      sign.draw(sw,sh,resolution,(c,w,h)=>festival && sheet && !r.warning && !r.receipt
-        ? festivalPanel(c,w,h,festival,sheet) : marquee(c,w,h,art,r));
-      sign.place(cx,signTop+sh/2,sw,sh);
-      lastSign=key;
+    if(jackpot && wheel instanceof JackpotSlots){
+      const jKey=`${jackpot.revision}:${jackpot.showerQueue>0?1:0}:${wheel.busy}:${wheel.result}:${wheel.lastMult}:${Math.floor(r.pace.elapsed/100)}:${r.pace.average||r.pace.wpm}:${!!r.warning}:${r.lastCost}:${r.receipt?.text??''}:${r.pending}:${wheel.winFlash>0.05?1:0}`;
+      if(jKey!==lastSign){
+        jackpotBook?.update();
+        sign.draw(sw,sh,resolution,(c,w,h)=>jackpotMarquee(c,w,h,r,wheel));
+        sign.place(cx,signTop+sh/2,sw,sh);
+        lastSign=jKey;
+      }
+    } else {
+      const fKey=festival?`${festival.album}:${festival.revision}:${festival.stage}:${festival.progress}:${festival.charge}:${festival.next}:${festival.notice}:${Math.ceil(festival.left/1000)}:${Math.ceil(festival.tide/1000)}`:'';
+      const key=`${fKey}:${r.streak%15}:${r.litGems}:${!!r.rush}:${!!r.warning}:${r.lastCost}:${r.dirty}:${r.receipt?.text??''}:${r.pending}`;
+      if (key!==lastSign) {
+        album?.update();
+        sign.draw(sw,sh,resolution,(c,w,h)=>festival && sheet && !r.warning && !r.receipt
+          ? festivalPanel(c,w,h,festival,sheet) : marquee(c,w,h,art,r));
+        sign.place(cx,signTop+sh/2,sw,sh);
+        lastSign=key;
+      }
     }
-    const pct=r.rush>0?r.rush/DURATION:r.charge;
+    const pct=jackpot?(r.dirty?0:Math.min(1,r.pace.elapsed/15000)):(r.rush>0?r.rush/DURATION:r.charge);
     meter.place(cx,signTop+sh*.924,pct*sw,Math.max(2,sh*.055));
     const stamp=`${r.words}:${r.streak}:${r.treasure}`;
     if (stamp!==lastCount) {
-      const cw=near*(narrow?.96:.63),ch=Math.min((h-front)*.91,cw*.24);
+      const cw=jackpot?Math.min(near*.52,w*(narrow?.9:.42)):near*(narrow?.96:.63);
+      const ch=jackpot?Math.min(h*.075,cw*.18):Math.min((h-front)*.91,cw*.24);
       counter.draw(cw,ch,resolution,(c,w,h)=>consolePlate(c,w,h,r));
-      counter.place(cx,front+(h-front)*.5,cw,ch);
+      counter.place(cx,jackpot?h-ch*.56:front+(h-front)*.5,cw,ch);
       lastCount=stamp;
     }
     const f=r.focus;
-    const ph=Math.min(h*.062,f.height*h*1.3,w*.105);
+    const ph=Math.min(h*(jackpot?.088:.062),f.height*h*1.32,w*.105);
     const pw=Math.min((narrow?.85:.57)*w,Math.max(f.width*w+2.5*ph,Math.min(w*(narrow?.71:.29),h*.51)));
     gauge.place(f.x*w,f.y*h,pw,ph,r,dt,motion.matches);
     const state=`${pw}:${r.dirty}:${!!r.warning}:${r.lastCost}:${r.value(r.tier)}`;
@@ -160,47 +197,60 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
     prompt.place(f.x*w,f.y*h,pw,ph);
     const left=r.pace.fuse;
     fuse.place(f.x*w,f.y*h+ph*.43,left<1 ? pw*.78*left : 0,Math.max(2,ph*.055));
-    metal.update(table,motion.matches);
+    if(metal && table)metal.update(table,motion.matches);
+    if(jackpotStage && jackpotTable && wheel instanceof JackpotSlots){
+      jackpotCab?.updateFlying(dt,(wx,wz,tier)=>{jackpotTable.spawnWordCoin(wx,wz,tier);});
+      jackpotStage.sync(dt,jackpotTable,wheel,motion.matches);
+    }
   }
   function resize(s:ThreeThemeResizeInfo) {
     const {width:w,height:h}=s;
     frame=layout(w,h);
-    if(spin){
-      const {wingX,wingY,size}=frame;
-      Object.assign(spin.style,{left:`${wingX-size/2}px`,top:`${wingY-size/2}px`,width:`${size}px`,height:`${size*1.1}px`});
-    }
     effects.reset(r);
     resolution=Math.min(3,Math.max(1.5,s.pixelRatio));
     group.position.set(s.centerX-s.visibleWidth/2,s.centerY+s.visibleHeight/2,0);
     group.scale.set(s.visibleWidth/w,s.visibleHeight/h,1);
-    const ratio=Math.min(1.65,s.pixelRatio*1.25,2880/Math.max(w,h));
-    backdrop.draw(w,h,ratio,c=>{scenery(c,frame,art);housings(c,frame,art);});
-    backdrop.place(w/2,h/2,w,h);
-    motor.draw(frame.near,frame.unit*.72,resolution,(c,w,h)=>blade(c,w,h,art));
+    const ratio=Math.min(1.5,s.pixelRatio*1.15,2560/Math.max(w,h));
+    if(jackpot){
+      backdrop.place(0,0,0,0);
+      jackpotStage?.resize(frame);
+      jackpotCab?.resize(frame,resolution);
+    } else {
+      backdrop.draw(w,h,ratio,c=>{scenery(c,frame,art);housings(c,frame,art);});
+      backdrop.place(w/2,h/2,w,h);
+      motor.draw(frame.near,frame.unit*.72,resolution,(c,w,h)=>blade(c,w,h,art));
+      metal?.resize(frame);
+    }
     meter.draw(32,8,1,(c,w,h)=>{c.fillStyle='#ffed87';c.fillRect(0,0,w,h);});
     fuse.draw(32,8,1,(c,w,h)=>{c.fillStyle='#ffae48';c.fillRect(0,0,w,h);});
-    metal.resize(frame);
     lastSign=lastCount=lastHint='';
     sync();
   }
   return {
     resize,
-    setVisible(value){document.body.classList.toggle('lantern-festival',value && !!festival);group.visible=value;if(!value){effects.hide(r);release();}},
+    setVisible(value){
+      document.body.classList.toggle('lantern-festival',value && !!festival);
+      document.body.classList.toggle('koi-jackpot',value && !!jackpot);
+      group.visible=value;if(!value){effects.hide(r);release();}
+    },
     resetEffects(){effects.reset(r);},
+    renderUnderlay: jackpotStage ? (renderer:THREE.WebGLRenderer) => jackpotStage.render(renderer) : undefined,
     update(info) {
       const dt=Math.min(.067,info.deltaTime/1000);
       wheel.update(dt,r);
-      pin.update(dt,r);
-      table.update(dt,r,frame);
-      effects.update(dt,frame,r,table,motion.matches,pin,wheel);
+      pin?.update(dt,r);
+      if(jackpotTable)jackpotTable.update(dt,r,frame.narrow);
+      else table?.update(dt,r,frame);
+      effects.update(dt,frame,r,table,motion.matches,pin,wheel,jackpotTable?.built??0);
       sync(dt);
     },
     dispose(){
       window.clearTimeout(clawTimer);window.removeEventListener('blur',release);
-      controls?.remove();spin?.remove();lamps?.dispose();album?.dispose();document.body.classList.remove('lantern-festival','lantern-dark');
+      controls?.remove();lamps?.dispose();album?.dispose();jackpotBook?.dispose();jackpotCab?.dispose();jackpotStage?.dispose();
+      document.body.classList.remove('lantern-festival','koi-jackpot');
       group.removeFromParent();
       for(const p of [backdrop,motor,sign,meter,prompt,fuse,counter])p.dispose();
-      wings.dispose();effects.dispose();metal.dispose();table.dispose();gauge.dispose();
+      wings?.dispose();effects.dispose();metal?.dispose();table?.dispose();jackpotTable?.dispose();gauge.dispose();
     }
   };
 }

@@ -150,8 +150,7 @@ function drums(c:Pen,sheet:HTMLCanvasElement,pos:number[],s:Slots,r:KoiRun){
   c.strokeStyle=s.result && s.result!=='NO MATCH'?'#23ffd3':'#c53b18';c.lineWidth=.85;
   c.beginPath();c.roundRect(9.4,39,81.4,24,1);c.stroke();
   for(const x of [6,94])bulb(c,x,51,2.4,true);
-  if(r.festival!.auto)cycleGlyph(c,28,87,4.2);
-  else playGlyph(c,28,87,4.6);
+  cycleGlyph(c,28,87,4.2);
   letters(c,String(r.spins),62,87.2,7.6,'#ffe5a0',800);
 }
 
@@ -175,7 +174,7 @@ export class Wings {
     const {w:width,wingX:x,wingY:y,size:d}=l;
     if(w instanceof Slots){
       const pos=w.position.map((v,i)=>reduced && i>=w.stopped?-1:Math.round(v*100)/100);
-      const key=`${pos}:${w.stopped}:${w.result}:${r.spins}:${r.festival?.auto}`;
+      const key=`${pos}:${w.stopped}:${w.result}:${r.spins}`;
       if(key!==this.lastSlots){
         this.lastSlots=key;
         this.slots!.draw(100,100,4,c=>drums(c,this.sheet!,pos,w,r));
@@ -193,11 +192,11 @@ export class Wings {
       const b=p.balls[i],s=b?RADIUS*2*u:0;
       this.balls[i].place(right+((b?.x??50)-50)*u,y+((b?.y??50)-50)*u,s,s);
     }
-    const labels=[`${w.busy}:${r.spins}:${r.festival?.auto}`,p.reward?`${p.reward}:${p.amount}`:`ball:${r.balls}`];
+    const labels=[`${w.busy}:${r.spins}`,p.reward?`${p.reward}:${p.amount}`:`ball:${r.balls}`];
     for(let i=0;i<2;i++) {
       if(labels[i]!==this.previous[i]) {
         const active=i?!!p.reward:w.busy;
-        if(i===0)this.signs[0].draw(100,16,5,c=>statusPlaque(c,'spin',r.spins,!!active,!!r.festival?.auto));
+        if(i===0)this.signs[0].draw(100,16,5,c=>statusPlaque(c,'spin',r.spins,!!active,true));
         else if(p.reward){const kind=p.reward,amount=p.amount;this.signs[1].draw(100,16,5,c=>statusPlaque(c,kind,amount,true));}
         else this.signs[1].draw(100,16,5,c=>statusPlaque(c,'ball',r.balls,r.balls>0));
         this.previous[i]=labels[i];

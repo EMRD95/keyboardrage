@@ -74,6 +74,9 @@ export class Feedback {
   private bumps=0;
   private clicks=0;
   private built=0;
+  private slotWins=0;
+  private slotBigWins=0;
+  private slotMisses=0;
   constructor(group:THREE.Group) {
     for(let i=0;i<4;i++)this.stamps.push({id:0,label:new Panel(group,-57,'koi-imprint')});
     this.clear();
@@ -88,17 +91,26 @@ export class Feedback {
     this.clear();this.lastKey=r.keyId;this.lastReward=r.successId;this.lastMiss=r.missId;
   }
   hide(r:KoiRun){this.reset(r);this.audio.off();}
-  update(dt:number,l:Frame,r:KoiRun,board:KoiTable,reduced:boolean,pin:PinBoard,wheel:Pick<Wheel,'bounces'>) {
+  update(dt:number,l:Frame,r:KoiRun,board:KoiTable|undefined,reduced:boolean,pin:PinBoard|undefined,wheel:Pick<Wheel,'bounces'> & {winId?:number;bigWinId?:number;missId?:number},builtCount?:number) {
     this.time+=dt;
     if(r.missId!==this.lastMiss){this.lastMiss=r.missId;this.audio.hit(113,.066,.025);}
     if(r.successId!==this.lastReward){this.lastReward=r.successId;this.audio.hit(700+r.streak%5*61,.115,.033);}
     else if(this.lastKey!==r.keyId)this.audio.hit(366+115*r.charge,.046,.017);
     this.lastKey=r.keyId;
-    if(this.bumps!==pin.bumps){this.bumps=pin.bumps;this.audio.hit(830,.09,.024);}
+    if(pin && this.bumps!==pin.bumps){this.bumps=pin.bumps;this.audio.hit(830,.09,.024);}
     if(this.clicks!==wheel.bounces){this.clicks=wheel.bounces;this.audio.hit(1730,.038,.019);}
-    if(this.built!==board.built){this.built=board.built;this.audio.hit(510,.19,.04);}
+    if(wheel.bigWinId!==undefined && this.slotBigWins!==wheel.bigWinId){
+      this.slotBigWins=wheel.bigWinId;this.slotWins=wheel.winId??this.slotWins;
+      this.audio.hit(523,.18,.04);this.audio.hit(784,.24,.036);this.audio.hit(1046,.34,.032);
+    } else if(wheel.winId!==undefined && this.slotWins!==wheel.winId){
+      this.slotWins=wheel.winId;this.audio.hit(660,.14,.03);this.audio.hit(990,.2,.028);
+    } else if(wheel.missId!==undefined && this.slotMisses!==wheel.missId){
+      this.slotMisses=wheel.missId;this.audio.hit(190,.12,.018);
+    }
+    const built=builtCount??board?.built??0;
+    if(this.built!==built){this.built=built;this.audio.hit(510,.19,.04);}
     this.clear();
-    if(reduced)return;
+    if(reduced || !board)return;
     for(const c of board.disks) {
       if(!c.origin || !c.word || c.age>=.185)continue;
       const s=this.stamps[c.id%this.stamps.length];

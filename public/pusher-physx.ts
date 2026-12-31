@@ -93,6 +93,8 @@ type Body = { actor: any; dynamic: boolean; kinematic: boolean };
 export class PhysXPusherWorld {
   readonly imports: Record<string, (...args: number[]) => any>;
   private memory?: WebAssembly.Memory;
+  private poseView?: Float32Array;
+  private poseBuffer?: ArrayBufferLike;
   private bodies = new Map<number, Body>();
   private nextBody = 1;
   private nextJoint = 1;
@@ -107,7 +109,7 @@ export class PhysXPusherWorld {
   private disposed = false;
   private medalMaterial:any;
   private die?:{r:number;h:number;mesh:any;geometry:any};
-  private profile?: { facets:number; bevel:number; grip:number; slide:number; bed:number };
+  private profile?: { facets:number; collisionFacets?:number; collisionBevel?:boolean; bevel:number; grip:number; slide:number; bed:number; iterations?:number; sleep?:number };
 
   // Opt in before scene creation. Native cabinets keep their original ABI and solver.
   useMedals(profile: NonNullable<PhysXPusherWorld['profile']>) {
@@ -156,6 +158,10 @@ export class PhysXPusherWorld {
         const v=new p.PxVec3(vx,vy,vz),a=new p.PxVec3(ax,ay,az);
         try{b.actor.setLinearVelocity(v);b.actor.setAngularVelocity(a);}finally{p.destroy(v);p.destroy(a);}
       },
+      px_sleep: id => {
+        const b=this.bodies.get(id);if(!b?.dynamic || b.kinematic)return;
+        b.actor.putToSleep();
+      },
       px_impulse: (id,x,y,z) => {
         const b=this.bodies.get(id);if(!b?.dynamic || b.kinematic)return;
         const v=new p.PxVec3(x,y,z);
@@ -179,7 +185,7 @@ export class PhysXPusherWorld {
     };
   }
 
-  setMemory(memory: WebAssembly.Memory): void { this.memory = memory; }
+  setMemory(memory: WebAssembly.Memory): void { this.memory = memory; this.poseView = undefined; this.poseBuffer = undefined; }
 
   private init(gravity: number): number {
     if (this.disposed) return 0;
@@ -237,8 +243,8 @@ export class PhysXPusherWorld {
         actor.setMaxAngularVelocity(60);
         actor.setMaxDepenetrationVelocity(2);
       }
-      actor.setSolverIterationCounts(medal?20:8,2);
-      actor.setSleepThreshold(.00005);
+      actor.setSolverIterationCounts(medal?(this.profile?.iterations??20):8,2);
+      actor.setSleepThreshold(this.profile?.sleep??.00005);
       actor.setLinearDamping(.02);actor.setAngularDamping(.05);
       actor.setRigidBodyFlag(p.PxRigidBodyFlagEnum.eKINEMATIC,kinematic);
       actor.setRigidBodyFlag(kinematic||this.dynamicCCD==='speculative'?p.PxRigidBodyFlagEnum.eENABLE_SPECULATIVE_CCD:p.PxRigidBodyFlagEnum.eENABLE_CCD,true);
@@ -252,7 +258,7 @@ export class PhysXPusherWorld {
     if(this.die && this.die.r===r && this.die.h===h)
       return this.body(this.die.geometry,x,y,z,mass,false,{r,h});
     const p=this.p, points=new p.PxArray_PxVec3(), v=new p.PxVec3(0,0,0);
-    const facets=this.profile?.facets??20, b=this.profile?.bevel??0;
+    const facets=this.profile?.collisionFacets??this.profile?.facets??20, b=(this.profile?.collisionBevel===false)?0:(this.profile?.bevel??0);
     const rings=b ? [[r-b,-h/2],[r,b-h/2],[r,h/2-b],[r-b,h/2]] : [[r,-h/2],[r,h/2]];
     for(const [radius,y] of rings)for(let i=0;i<facets;i++){
       const a=i*Math.PI/(facets/2);v.x=radius*Math.cos(a);v.y=y;v.z=radius*Math.sin(a);points.pushBack(v);
@@ -320,9 +326,14 @@ export class PhysXPusherWorld {
   private pose(id:number,ptr:number):void {
     const b=this.bodies.get(id);if(!b || !this.memory)return;
     if(ptr<0 || ptr%4 || ptr+28>this.memory.buffer.byteLength)throw new RangeError('px_pose needs seven aligned floats');
-    // getGlobalPose / p / q are borrowed wrapper views, not owned allocations.
-    const t=b.actor.getGlobalPose(),v=t.p,q=t.q;
-    new Float32Array(this.memory.buffer,ptr,7).set([v.x,v.y,v.z,q.x,q.y,q.z,q.w]);
+    if(!this.poseView || this.poseBuffer!==this.memory.buffer){
+      this.poseBuffer=this.memory.buffer;
+      this.poseView=new Float32Array(this.memory.buffer);
+    }
+    const base=ptr>>2, t=b.actor.getGlobalPose(), v=t.p, q=t.q;
+    const out=this.poseView;
+    out[base]=v.x; out[base+1]=v.y; out[base+2]=v.z;
+    out[base+3]=q.x; out[base+4]=q.y; out[base+5]=q.z; out[base+6]=q.w;
   }
 
   private attachBox(id:number,lx:number,ly:number,lz:number,hx:number,hy:number,hz:number):number {

@@ -31,7 +31,7 @@ fs.mkdirSync(out,{recursive:true});
       localStorage.setItem('language','english');localStorage.setItem('mode','fast');
       localStorage.setItem('kr_koi_wpm','200');
       if(!localStorage.getItem('kr-qa-seeded')){
-        for(const key of ['kr_lantern_sfx','kr_lantern_dark','kr_lantern_initials','kr_lantern_scores','kr_lantern_cards'])localStorage.removeItem(key);
+        for(const key of ['kr_lantern_sfx','kr_lantern_cards'])localStorage.removeItem(key);
         localStorage.setItem('kr-qa-seeded','1');
       }
     });
@@ -52,20 +52,18 @@ fs.mkdirSync(out,{recursive:true});
     await page.locator('#settings-button').click();
     await page.evaluate(()=>{g.koi.treasure=77;g.koi.pending=0;});
     assert.equal(await page.locator('#lantern-audio input').count(),1);
+    assert.equal(await page.locator('#lantern-options, #lantern-auto, #lantern-turbo, #lantern-dark, #lantern-spin, #lantern-score, #lantern-initials, #lantern-submit').count(),0);
+    assert.equal(await page.locator('#lantern-book > .lantern-tile').count(),12);
     await page.locator('#lantern-sfx').evaluate(el=>{el.value='40';el.dispatchEvent(new Event('input',{bubbles:true}));});
-    await page.locator('#lantern-dark').click();
-    assert.equal(await page.evaluate(()=>document.body.classList.contains('lantern-dark')),true);
-    await page.locator('#lantern-initials').fill('zz9');
-    await page.locator('#lantern-submit').click();
     assert.equal(await page.locator('#lantern-sfx').inputValue(),'40');
     await page.locator('#settings-button').click();
     await page.waitForTimeout(350);
-    await page.screenshot({path:path.join(out,'dark.png')});
+    await page.screenshot({path:path.join(out,'settings.png')});
     await page.reload();
     await page.waitForFunction(()=>window.g?.koi?.festival && window.rig?.table,null,{timeout:15000});
-    assert.deepEqual(await page.evaluate(()=>{const f=g.koi.festival;return [f.sfx,f.dark,f.initials,f.scores[0]?.name,f.scores[0]?.value];}),[.4,true,'ZZ9','ZZ9',77]);
-    assert.equal(await page.evaluate(()=>document.body.classList.contains('lantern-dark')),true);
+    assert.deepEqual(await page.evaluate(()=>{const f=g.koi.festival;return [f.sfx];}),[.4]);
+    assert.equal(await page.evaluate(()=>document.body.classList.contains('lantern-dark')),false);
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({controls:3,settings:['sfx','dark','initials','score'],options:true}));
+    console.log(JSON.stringify({controls:3,settings:['sfx'],toggles:0}));
   }finally{await browser.close();}
 })();

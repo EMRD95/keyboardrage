@@ -15,7 +15,7 @@ export class Slots {
   get line(){return this.position.map((p,i)=>STRIPS[i][Math.round(p)%12]);}
   start(r:KoiRun){
     if(this.busy || !r.spins)return false;
-    this.speed=r.festival?.turbo?3:Math.min(3,1+(r.spins-1)*.32);
+    this.speed=Math.min(3,1+(r.spins-1)*.32);
     this.busy=true;this.stopped=0;this.result='';this.age=0;r.spins--;
     for(let i=0;i<3;i++){
       this.from[i]=this.position[i];
@@ -26,7 +26,7 @@ export class Slots {
   }
   update(dt:number,r:KoiRun){
     if(!(dt>0) || !Number.isFinite(dt))return;
-    if(!this.busy && (!r.festival?.auto || !this.start(r)))return;
+    if(!this.busy && !this.start(r))return;
     this.age+=Math.min(.067,dt)*this.speed;
     if(this.stopped===3){if(this.age>=2.16)this.busy=false;return;}
     for(let i=this.stopped;i<3;i++){

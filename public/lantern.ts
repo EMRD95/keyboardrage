@@ -2,10 +2,10 @@ import type {KoiRun} from './koi-engine.js';
 import type {Tier} from './pusher-engine.js';
 
 export const GIFTS=[
-  ['Fan','6 drops'],['Bell','2 balls'],['Kite','1 spin'],
-  ['Pearl','10 bank'],['Shell','2 koi'],['Sail','1 tower'],
-  ['Leaf','3 balls'],['Plum','2 spins'],['Bloom','12 drops'],
-  ['Moon','20 bank'],['Star','3 koi'],['Sun','Tower + spin']
+  ['Cherry','6 drops'],['Bell','2 balls'],['Seven','1 spin'],
+  ['Diamond','10 bank'],['Clover','2 koi'],['BAR','1 tower'],
+  ['Bell','3 balls'],['Seven','2 spins'],['Cherry','12 drops'],
+  ['Diamond','20 bank'],['Clover','3 koi'],['BAR','Tower + spin']
 ] as const;
 export const COLORS=['#ff6179','#41ebd2','#bc93ff','#ffbf47'];
 export const FAMILIES=['Wind','Sea','Garden','Sky'];
@@ -23,36 +23,19 @@ export class Festival {
       pool.reduce((a,b)=>distance(a)<distance(b)?a:b).gift=i;
     }
   }
-  auto=true;
-  turbo=false;
   sfx=0.7;
-  dark=false;
-  initials='AAA';
-  scores:{name:string;value:number}[]=[];
   cards=0;
   safeWins=0;
   random=()=>Math.random();
-  setOption(key:'auto'|'turbo',on:boolean){
-    this[key]=on;
-    try{this.store?.setItem('kr_lantern_'+key,on?'1':'0');}catch{/* Session only. */}
-  }
   album=0;
   charge=0;
   private cursor=0;
-  chosen=-1;
-  wishReady=true;
-  get next(){return this.chosen<0?this.cursor:this.chosen;}
-  wish(id:number){
-    if(!this.wishReady || !Number.isInteger(id) || !GIFTS[id])return false;
-    this.chosen=id===this.chosen?-1:id;
-    return true;
-  }
+  get next(){return this.cursor;}
   mint(tier:Tier) {
     this.charge+=tier==='gold'?3:tier==='silver'?2:1;
     if(this.charge<4)return;
     this.charge-=4;
-    const id=this.next;
-    if(this.chosen>=0){this.chosen=-1;this.wishReady=false;}
+    const id=this.cursor;
     this.cursor=(this.cursor+1)%GIFTS.length;
     return id;
   }
@@ -69,20 +52,11 @@ export class Festival {
       if(Number.isInteger(mask) && mask>=0 && mask<=4095)this.album=mask;
     } catch { /* Private browsing can disable storage. */ }
     try{
-      this.auto=store?.getItem('kr_lantern_auto')!=='0';
-      this.turbo=store?.getItem('kr_lantern_turbo')==='1';
       const pct=(key:string, fallback:number)=>{
         const v=Number(store?.getItem(key));
         return Number.isFinite(v)&&store?.getItem(key)!==null ? Math.min(100,Math.max(0,v))/100 : fallback;
       };
       this.sfx=pct('kr_lantern_sfx',.7);
-      this.dark=store?.getItem('kr_lantern_dark')==='1';
-      const initials=store?.getItem('kr_lantern_initials');
-      if(initials && /^[A-Z0-9]{3}$/.test(initials))this.initials=initials;
-      const saved=JSON.parse(store?.getItem('kr_lantern_scores')||'[]');
-      if(Array.isArray(saved))this.scores=saved.filter((s:unknown):s is {name:string;value:number}=>
-        !!s && typeof (s as {name?:unknown}).name==='string' && Number.isFinite((s as {value?:unknown}).value)
-      ).slice(0,5);
       const cards=Number(store?.getItem('kr_lantern_cards'));
       if(Number.isInteger(cards)&&cards>=0&&cards<8)this.cards=cards;
     }catch{/* Defaults remain usable. */}
@@ -148,7 +122,7 @@ export class Festival {
       case 1:this.stage=2;this.left=20000;r.balls+=2;this.show('Harbour • 2 balls');break;
       case 2:this.stage=3;this.left=24000;r.spins++;this.show('Beacon • 1 spin');break;
       case 3:
-        this.wishReady=true;this.rounds++;this.left=this.stage=0;this.tide=12000;
+        this.rounds++;this.left=this.stage=0;this.tide=12000;
         // Rotate finales instead of recursively flooding the loader with towers.
         const finale=(this.rounds-1)%4;
         const koi=finale===1?3:1;
@@ -166,24 +140,6 @@ export class Festival {
     this.sfx=Math.min(1,Math.max(0,Number.isFinite(v)?v:0));
     try{this.store?.setItem('kr_lantern_sfx',String(Math.round(this.sfx*100)));}catch{/* Session only. */}
     this.audioEvent();
-  }
-  setDark(on:boolean){
-    this.dark=on;
-    try{this.store?.setItem('kr_lantern_dark',on?'1':'0');}catch{/* Session only. */}
-    if(typeof document!=='undefined')document.body.classList.toggle('lantern-dark',on);
-  }
-  setInitials(value:string){
-    const clean=value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3);
-    if(clean.length)this.initials=clean;
-    try{this.store?.setItem('kr_lantern_initials',this.initials);}catch{/* Session only. */}
-    return this.initials;
-  }
-  submitScore(value:number){
-    const next=this.scores.filter(s=>s.name!==this.initials);
-    next.push({name:this.initials,value:Math.max(0,Math.round(value))});
-    this.scores=next.sort((a,b)=>b.value-a.value).slice(0,5);
-    try{this.store?.setItem('kr_lantern_scores',JSON.stringify(this.scores));}catch{/* Session only. */}
-    return this.scores;
   }
   claw(r:KoiRun){
     if(r.treasure<10)return '';
@@ -217,7 +173,7 @@ export class Festival {
   }
   reset(){
     this.history.length=0;this.revision++;
-    this.chosen=-1;this.wishReady=true;this.cursor=0;
+    this.cursor=0;
     this.opened=this.lost=this.duplicates=this.finals=0;
     this.tide=this.charge=this.stage=this.progress=this.left=this.rounds=this.noticeMs=0;
     this.notice='';

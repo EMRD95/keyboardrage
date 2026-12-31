@@ -5,17 +5,17 @@ function setup(){
  const r=new (load('koi-engine').KoiRun)();r.festival=new (load('lantern').Festival)();
  const {Slots}=load('koi-sides');return {r,s:new Slots(()=>0)};
 }
-test('manual spin consumes a single credit, locks reels left to right and pays the visible line once',()=>{
- const {s,r}=setup();r.festival.auto=false;r.spins=2;s.update(.05,r);assert.equal(r.spins,2);
- assert.ok(s.start(r));assert.equal(s.start(r),false);assert.equal(r.spins,1);
+test('spin consumes a single credit, locks reels left to right and pays the visible line once',()=>{
+ const {s,r}=setup();r.spins=1;
+ assert.ok(s.start(r));assert.equal(s.start(r),false);assert.equal(r.spins,0);
  const stops=new Set();for(let i=0;i<220;i++){s.update(1/60,r);stops.add(s.stopped);}
- assert.deepEqual([...stops],[0,1,2,3]);assert.equal(s.resolved,1);assert.equal(r.spins,1);
+ assert.deepEqual([...stops],[0,1,2,3]);assert.equal(s.resolved,1);assert.equal(r.spins,0);
  assert.deepEqual(s.line,[0,0,0]);assert.equal(r.towers,1);assert.equal(r.treasure,70);
 });
-test('auto drains credits, triggers stage four on last reel only, and ignores frozen time',()=>{
- const {s,r}=setup();r.festival.stage=3;r.spins=3;r.festival.turbo=true;
+test('automatic reels drain credits, trigger stage four on last reel only, and ignore frozen time',()=>{
+ const {s,r}=setup();r.festival.stage=3;r.spins=3;
  s.update(0,r);assert.equal(r.spins,3);s.update(.01,r);assert.equal(r.festival.rounds,0);
- for(let i=0;i<360;i++)s.update(1/60,r);
+ for(let i=0;i<600;i++)s.update(1/60,r);
  assert.equal(r.spins,0);assert.equal(s.resolved,3);assert.equal(r.festival.rounds,1);assert.equal(s.busy,false);
 });test('all stop combinations settle on the displayed symbols with exactly one award',()=>{
  const {Slots,STRIPS}=load('koi-sides');const {KoiRun}=load('koi-engine');

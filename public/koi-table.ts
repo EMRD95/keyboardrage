@@ -100,17 +100,27 @@ export class KoiTable {
   }
   // The return stroke alone makes room. Reserve a clear footprint before
   // starting; a blocked lane never consumes a tower credit.
+  private occupied2D(x:number,z:number,r2:number) {
+    const disks=this.disks;
+    for(let i=0;i<disks.length;i++){const c=disks[i];const dx=x-c.x,dz=z-c.z;if(dx*dx+dz*dz<r2)return true;}
+    return false;
+  }
+  private occupied3D(x:number,y:number,z:number,r2:number) {
+    const disks=this.disks;
+    for(let i=0;i<disks.length;i++){const c=disks[i];const dx=x-c.x,dy=y-c.y,dz=z-c.z;if(dx*dx+dy*dy+dz*dz<r2)return true;}
+    return false;
+  }
   private loadTowers(run:KoiRun) {
     if(this.phase>=.46 && this.phase<.46+DT*HZ) {
       const start=this.built%LANES.length;
+      const cap=run.festival||run.jackpot?FESTIVAL_CAPACITY:CAPACITY;
       for(let i=0;i<LANES.length && run.towers;i++) {
-        if(this.disks.length+this.building+TOWER_SIZE>(run.festival?FESTIVAL_CAPACITY:CAPACITY)-20)break;
+        if(this.disks.length+this.building+TOWER_SIZE>cap-20)break;
         const x=WIDTH/2+LANES[(start+i)%LANES.length];
-        if(this.disks.some(c=>(x-c.x)**2+(LOAD_Z-c.z)**2<1.91**2))continue;
-        // Festival can launch several reward streams during the same stroke.
-        // Lay all eight free courses in the checked volume before simulating:
-        // a falling gift cannot enter a partly occupied lane between courses.
-        if(run.festival){
+        if(this.occupied2D(x,LOAD_Z,1.91**2))continue;
+        // Festival and Jackpot can launch several reward streams during the same stroke.
+        // Lay all eight free courses in the checked volume before simulating.
+        if(run.festival||run.jackpot){
           for(let row=0;row<ROWS;row++)this.ring(x,LOAD_Z,this.built+4,SIDES,ROWS,row,0);
           this.built++;run.towers--;continue;
         }
@@ -135,12 +145,12 @@ export class KoiTable {
   // body keeps its identity from the final space through impact to settlement.
   private mint(run:KoiRun,frame?:Frame) {
     const m=run.mints[0];
-    if(!m || this.disks.length+this.building>=(run.festival?FESTIVAL_CAPACITY:CAPACITY))return;
+    if(!m || this.disks.length+this.building>=(run.festival||run.jackpot?FESTIVAL_CAPACITY:CAPACITY))return;
     for(const z of [1.32,2.4,.62]) {
       const scale=frame?frame.unit*frame.magnify(z):1;
       const x=WIDTH/2+(m.x-.5)*(frame?frame.w/scale:WIDTH);
       const y=frame?(frame.y(z)-m.y*frame.h)/(.84*scale):7;
-      if(this.disks.some(c=>(x-c.x)**2+(y-c.y)**2+(z-c.z)**2<1.06))continue;
+      if(this.occupied3D(x,y,z,1.06))continue;
       const c=this.add(x,y,z,0,m.tier==='gold'?5:m.tier==='silver'?3:1);
       if(m.gift!==undefined)c.gift=m.gift;
       c.word=m.text;c.origin=m;
@@ -179,7 +189,7 @@ export class KoiTable {
     const lane=this.volleyIndex%15;
     const offset=Math.ceil(lane/2)*(lane%2?1:-1);
     const x=WIDTH/2+offset*1.08,y=2.46,z=4.1;
-    if(this.disks.some(c=>(x-c.x)**2+(y-c.y)**2+(z-c.z)**2<1.06))return;
+    if(this.occupied3D(x,y,z,1.06))return;
     const koi=run.sprintKoi>0;
     const c=this.add(x,y,z,0,koi?25:1);
     this.px.px_velocity(c.id,offset*.24,-.35,1.15,4,offset*.7,-2.4);
@@ -197,7 +207,7 @@ export class KoiTable {
       const n=this.lane++,x=.635+(n*7%20)*1.02;
       if(Math.abs(x-WIDTH/2)>5.8 || (this.building && Math.abs(x-WIDTH/2)>2.7))continue;
       const z=1.48+.77*Math.sin(n*2.39),y=1.86+.16*Math.cos(n*3.1);
-      if(this.disks.some(c=>(x-c.x)**2+(z-c.z)**2+(y-c.y)**2<1.035))continue;
+      if(this.occupied3D(x,y,z,1.035))continue;
       const koi=run.marked>run.sprintKoi;
       const c=this.add(x,y,z,0,koi?25:1);
       this.px.px_velocity(c.id,0,-.8,.65,1.8*Math.sin(n),.7,1.1*Math.cos(n));
