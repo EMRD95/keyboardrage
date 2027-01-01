@@ -139,7 +139,7 @@ fs.mkdirSync(out, { recursive: true });
     });
     console.log('Mid 1,500-coin real PhysX cascade:', midCascade);
     assert.equal(midCascade.hasRainMeshes, false, 'fake non-colliding rainMeshes must be removed');
-    assert.ok(midCascade.disks <= 1180, `expected real PhysX cap <= 1180, got ${midCascade.disks}`);
+    assert.ok(midCascade.disks <= 1220, `expected real PhysX cap <= 1220, got ${midCascade.disks}`);
     assert.ok(midCascade.maxY <= 4.1, `coins must drop straight down from chute (<= 4.1), not shoot skyward: ${midCascade.maxY}`);
     assert.ok(midCascade.showerQueue < 1320, `expected continuous non-stop flow (>180 dropped in 2.6s), got ${1500 - midCascade.showerQueue}`);
     assert.ok(midCascade.bankMid > bankBefore, 'bank must count UP live as real coins drop from chute');
@@ -169,7 +169,7 @@ fs.mkdirSync(out, { recursive: true });
     await page.screenshot({ path: path.join(out, 'v2-desktop-cascade-flow.png') });
 
     // Verify FULL coin + machine state persistence across a real browser refresh mid-avalanche!
-    const snapBytes = await page.evaluate(() => (localStorage.getItem('kr_machine_v1') || '').length);
+    const snapBytes = await page.evaluate(() => (localStorage.getItem('kr_machine_v5') || '').length);
     const beforeReload = await page.evaluate(() => ({
       bank: g.koi.treasure,
       disks: rig.jackpotTable.disks.length,
@@ -180,7 +180,7 @@ fs.mkdirSync(out, { recursive: true });
       upperFace: Number(rig.jackpotTable.upperFace.toFixed(2)),
     }));
     console.log('Before mid-avalanche reload:', { ...beforeReload, snapKB: +(snapBytes / 1024).toFixed(1) });
-    assert.ok(snapBytes > 1000 && snapBytes < 200000, `expected compact kr_machine_v1 snapshot, got ${snapBytes}B`);
+    assert.ok(snapBytes > 1000 && snapBytes < 200000, `expected compact kr_machine_v5 snapshot, got ${snapBytes}B`);
     await page.reload();
     await page.waitForFunction(() => window.g?.words.length && window.rig?.jackpotStage, null, { timeout: 15000 });
     const afterReload = await page.evaluate(() => ({

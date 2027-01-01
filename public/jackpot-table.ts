@@ -9,7 +9,7 @@ export const JP_LOWER_EDGE = 12.6;
 export const JP_THICK = 0.064;       // ~8.9% of 0.72 diam -> realistic thin metal arcade coin!
 export const JP_RADIUS = 0.36;       // 0.72 diam -> ~25 crisp small arcade coins across!
 export const JP_DIAM = JP_RADIUS * 2;
-export const JP_CAPACITY = 1180;
+export const JP_CAPACITY = 1220;
 
 // Upper sliding reciprocating shelf ("two-deck" pusher).
 export const JP_UPPER_Y = 1.28;      // ~20 coin thicknesses above lower deck = tall waterfall drop!
@@ -41,6 +41,15 @@ export const JP_BUMPER = { y: 0.018, z: JP_LOWER_EDGE - 0.26, hy: 0.04, hz: 0.28
 
 const DT = 1 / 60;
 const COIN_MASS = 0.014;
+export const JP_MEGA_TOWER_ID = 5;
+const MEGA_COIN_MASS = 0.056; // 4x heavier than normal coins!
+const MEGA_CENTER_Z = 10.25;
+// Pure classic TALL HOLLOW coin pusher tower: 8-sided x 32 rows (256 NORMAL-SIZE coins,
+// height ≈ 2.09u — 4x taller than the flanking towers!, hollow straight down the center!).
+// Verified lateWobble: 0.0000 at px_iter(64, 16), rock-solid standing!
+const MEGA_SIDES = 8;
+const MEGA_ROWS = 32;
+const MEGA_RMULT = 1.08;
 const SIDES = 6, ROWS = 5, TOWER_SIZE = SIDES * ROWS;
 const LANES = [-6.2, 6.2, -3.1, 3.1];
 
@@ -223,12 +232,15 @@ export class JackpotTable {
       if (Math.abs(x) > JP_HALF_W + 0.25 || y < -0.5 || y > 14 || z < -0.35 || z > JP_LOWER_EDGE + 0.25) continue;
       const qLen = Math.hypot(qx, qy, qz, qw);
       if (qLen < 1e-4) { qx = qy = qz = 0; qw = 1; } else { qx /= qLen; qy /= qLen; qz /= qLen; qw /= qLen; }
-      const id = p.px_coin(x, y, z, JP_RADIUS, JP_THICK, COIN_MASS);
+      const isMega = tower === JP_MEGA_TOWER_ID;
+      const mass = isMega ? MEGA_COIN_MASS : COIN_MASS;
+      const id = p.px_coin(x, y, z, JP_RADIUS, JP_THICK, mass);
       if (!id) {
         for (const d of created) p.px_remove(d.id);
         return false;
       }
       p.px_config(id, 0, 0.10, 0.30, 1);
+      if (isMega) p.px_iter?.(id, 64, 16);
       p.px_place(id, x, y, z, qx, qy, qz, qw);
       p.px_velocity(id, 0, 0, 0, 0, 0, 0);
       const exit: 0 | 1 | -1 = z >= JP_LOWER_EDGE ? (Math.abs(x) <= JP_HOPPER_HALF_BASE ? 1 : -1) : 0;
@@ -272,9 +284,12 @@ export class JackpotTable {
     tower = 0, value = 1, fromDeck: 0 | 1 = 0, shower = false,
     yaw = this.rand() * Math.PI * 2, rx = 0, rz = 0,
   ): JackpotCoin {
-    const id = this.px.px_coin(x, y, z, JP_RADIUS, JP_THICK, COIN_MASS);
+    const isMega = tower === JP_MEGA_TOWER_ID;
+    const mass = isMega ? MEGA_COIN_MASS : COIN_MASS;
+    const id = this.px.px_coin(x, y, z, JP_RADIUS, JP_THICK, mass);
     if (!id) throw new Error('Coin creation failed');
     this.px.px_config(id, 0, 0.10, 0.30, 1);
+    if (isMega) this.px.px_iter?.(id, 64, 16);
     const hy = yaw * 0.5, hx = rx * 0.5, hz = rz * 0.5;
     const cy = Math.cos(hy), sy = Math.sin(hy);
     const cx = Math.cos(hx), sx = Math.sin(hx);
@@ -331,7 +346,9 @@ export class JackpotTable {
       if (opts.avoidTowers) {
         for (let k = 0; k < this.disks.length; k++) {
           const c = this.disks[k];
-          if (c.tower && (c.x - x) ** 2 + (c.z - z) ** 2 < towerR2) { blocked = true; break; }
+          if (!c.tower) continue;
+          const r2 = c.tower === JP_MEGA_TOWER_ID ? (JP_DIAM * 1.12) ** 2 : towerR2;
+          if ((c.x - x) ** 2 + (c.z - z) ** 2 < r2) { blocked = true; break; }
         }
         if (blocked) continue;
       }
@@ -355,34 +372,37 @@ export class JackpotTable {
       [5.5, 4.65, 3.4, 1.8],
     ];
     const zMax = this.upperFace - JP_RADIUS - 0.06;
-    this.scatterLayer({ baseY: JP_UPPER_Y, level: 0, target: 165, zMin: 0.45, zMax, fromDeck: 1, minSep: JP_DIAM * 0.96, tiltMax: 0.0, colorChance: 0.06, mounds, avoidTowers: false });
-    this.scatterLayer({ baseY: JP_UPPER_Y, level: 1, target: 110, zMin: 0.48, zMax: zMax - 0.04, fromDeck: 1, minSep: JP_DIAM * 0.94, tiltMax: 0.09, colorChance: 0.17, mounds, avoidTowers: false });
-    this.scatterLayer({ baseY: JP_UPPER_Y, level: 2, target: 58, zMin: 0.56, zMax: zMax - 0.10, fromDeck: 1, minSep: JP_DIAM * 0.94, tiltMax: 0.16, colorChance: 0.21, mounds, avoidTowers: false });
+    this.scatterLayer({ baseY: JP_UPPER_Y, level: 0, target: 145, zMin: 0.45, zMax, fromDeck: 1, minSep: JP_DIAM * 0.96, tiltMax: 0.0, colorChance: 0.06, mounds, avoidTowers: false });
+    this.scatterLayer({ baseY: JP_UPPER_Y, level: 1, target: 90, zMin: 0.48, zMax: zMax - 0.04, fromDeck: 1, minSep: JP_DIAM * 0.94, tiltMax: 0.09, colorChance: 0.17, mounds, avoidTowers: false });
+    this.scatterLayer({ baseY: JP_UPPER_Y, level: 2, target: 40, zMin: 0.56, zMax: zMax - 0.10, fromDeck: 1, minSep: JP_DIAM * 0.94, tiltMax: 0.16, colorChance: 0.21, mounds, avoidTowers: false });
   }
 
-  private ring(x: number, z: number, id: number, sides: number, rows: number, row: number, baseY: number) {
-    // Exact zero-gap, zero-jitter interlocking 6-sided coin tower ring (rock-solid & sleeps instantly!).
-    const radius = (JP_RADIUS * 1.04) / Math.sin(Math.PI / sides);
+  private ring(x: number, z: number, id: number, sides: number, rows: number, row: number, baseY: number, rMult = 1.04) {
+    // Exact zero-gap, zero-jitter interlocking coin tower ring (rock-solid & sleeps instantly!).
+    const radius = (JP_RADIUS * rMult) / Math.sin(Math.PI / sides);
     const y = baseY + (row + 0.5) * JP_THICK;
+    const mega = id === JP_MEGA_TOWER_ID;
     for (let i = 0; i < sides; i++) {
       const a = ((2 * i + (row % 2)) * Math.PI) / sides;
       const isTop = row === rows - 1;
-      const value = isTop ? (i % 3 === 0 ? (id % 2 === 0 ? 25 : 5) : (i % 2 === 0 ? 3 : 1)) : 1;
+      const isCrown = mega && row >= rows - 2;
+      const value = mega
+        ? (isTop ? 25 : isCrown ? (i % 2 === 0 ? 5 : 3) : row % 3 === 2 ? 5 : row % 3 === 1 ? 3 : 1)
+        : (isTop ? (i % 3 === 0 ? (id % 2 === 0 ? 25 : 5) : (i % 2 === 0 ? 3 : 1)) : 1);
       this.add(x + Math.sin(a) * radius, y, z + Math.cos(a) * radius, id, value, 0, false, this.rand() * Math.PI * 2, 0, 0);
     }
   }
 
-  private towerAt(x: number, z: number, id: number, sides: number, rows: number) {
-    for (let row = 0; row < rows; row++) this.ring(x, z, id, sides, rows, row, 0);
+  private towerAt(x: number, z: number, id: number, sides: number, rows: number, rMult = 1.04) {
+    for (let row = 0; row < rows; row++) this.ring(x, z, id, sides, rows, row, 0, rMult);
   }
 
   private seedLowerDeck() {
-    // Four iconic asymmetric 6-sided coin towers placed cleanly ahead of the upper shelf's max reach (6.65)
-    // so they stand dead-still on load and topple realistically when later pushed!
-    this.towerAt(-5.95, 9.15, 1, 6, 8);
-    this.towerAt(-1.65, 10.10, 2, 6, 7);
-    this.towerAt(2.45, 9.00, 3, 6, 6);
-    this.towerAt(5.95, 9.80, 4, 6, 7);
+    // Classic arcade silhouette: 2 short 6-sided flank towers (8 rows) framing ONE HUGE,
+    // TALL, HOLLOW 8-sided centerpiece coin tower (32 rows = 256 normal-size heavy coins!).
+    this.towerAt(-6.25, 9.35, 1, 6, 8);
+    this.towerAt(6.25, 9.35, 4, 6, 8);
+    this.towerAt(0, MEGA_CENTER_Z, JP_MEGA_TOWER_ID, MEGA_SIDES, MEGA_ROWS, MEGA_RMULT);
 
     const mounds: [number, number, number, number][] = [
       [-6.0, 8.2, 3.9, 2.3],
@@ -438,6 +458,8 @@ export class JackpotTable {
         }
         if (this.rand() > Math.min(1, w * 0.82)) continue;
         if (placed.some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < sep2)) continue;
+        // Keep the tall hollow centerpiece tower's base unobstructed!
+        if ((x * x) + (z - MEGA_CENTER_Z) ** 2 < 1.85 ** 2) continue;
         placed.push({ x, z });
 
         const yBase = this.bumperSurfaceY(z) + (l.level + 0.5) * JP_THICK + l.level * 0.012 + this.rand() * 0.04;

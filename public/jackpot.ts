@@ -89,7 +89,7 @@ export function evaluateJackpotLine(a: number, b: number, c: number, mult: numbe
 }
 
 const COINS_STORAGE_KEY = 'kr_coins_v1';
-const MACHINE_STORAGE_KEY = 'kr_machine_v1';
+const MACHINE_STORAGE_KEY = 'kr_machine_v5';
 
 export type JackpotMachineSnapshot = {
   v: 1;

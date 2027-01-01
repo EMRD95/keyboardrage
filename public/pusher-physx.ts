@@ -108,7 +108,7 @@ export class PhysXPusherWorld {
   private material: any;
   private disposed = false;
   private medalMaterial:any;
-  private die?:{r:number;h:number;mesh:any;geometry:any};
+  private dies = new Map<string,{mesh:any;geometry:any}>();
   private profile?: { facets:number; collisionFacets?:number; collisionBevel?:boolean; bevel:number; grip:number; slide:number; bed:number; iterations?:number; sleep?:number };
 
   // Opt in before scene creation. Native cabinets keep their original ABI and solver.
@@ -161,6 +161,10 @@ export class PhysXPusherWorld {
       px_sleep: id => {
         const b=this.bodies.get(id);if(!b?.dynamic || b.kinematic)return;
         b.actor.putToSleep();
+      },
+      px_iter: (id,pos,vel) => {
+        const b=this.bodies.get(id);if(!b?.dynamic || b.kinematic)return;
+        b.actor.setSolverIterationCounts(Math.max(1,pos|0),Math.max(1,vel|0));
       },
       px_impulse: (id,x,y,z) => {
         const b=this.bodies.get(id);if(!b?.dynamic || b.kinematic)return;
@@ -255,8 +259,9 @@ export class PhysXPusherWorld {
 
   private coin(x:number,y:number,z:number,r:number,h:number,mass:number):number {
     if(!this.scene || this.disposed)return 0;
-    if(this.die && this.die.r===r && this.die.h===h)
-      return this.body(this.die.geometry,x,y,z,mass,false,{r,h});
+    const key=`${r}:${h}`;
+    const cached=this.dies.get(key);
+    if(cached)return this.body(cached.geometry,x,y,z,mass,false,{r,h});
     const p=this.p, points=new p.PxArray_PxVec3(), v=new p.PxVec3(0,0,0);
     const facets=this.profile?.collisionFacets??this.profile?.facets??20, b=(this.profile?.collisionBevel===false)?0:(this.profile?.bevel??0);
     const rings=b ? [[r-b,-h/2],[r,b-h/2],[r,h/2-b],[r-b,h/2]] : [[r,-h/2],[r,h/2]];
@@ -270,10 +275,9 @@ export class PhysXPusherWorld {
     p.destroy(flags);p.destroy(params);p.destroy(desc);p.destroy(v);p.destroy(points);
     if(!mesh.ptr)return 0;
     const geometry=new p.PxConvexMeshGeometry(mesh);
-    // Keep one creator reference until clear(). Each attached shape also
-    // retains its own reference. Unrelated sizes take the uncached path.
-    if(this.profile && !this.die){
-      this.die={r,h,mesh,geometry};
+    // Cache each coin die size until clear() (fast instant spawn for normal & giant boss coins!).
+    if(this.profile && this.dies.size<4){
+      this.dies.set(key,{mesh,geometry});
       return this.body(geometry,x,y,z,mass,false,{r,h});
     }
     try{return this.body(geometry,x,y,z,mass,false,this.profile?{r,h}:undefined);}finally{p.destroy(geometry);mesh.release();}
@@ -441,7 +445,8 @@ export class PhysXPusherWorld {
   private clear():void {
     for(const id of this.bodies.keys())this.remove(id);
     this.scene?.release();this.scene=undefined;
-    if(this.die){this.p.destroy(this.die.geometry);this.die.mesh.release();this.die=undefined;}
+    for(const d of this.dies.values()){this.p.destroy(d.geometry);d.mesh.release();}
+    this.dies.clear();
     this.medalMaterial?.release();this.medalMaterial=undefined;
     this.material?.release();this.material=undefined;
     if(this.dispatcher)this.p.destroy(this.dispatcher);this.dispatcher=undefined;
