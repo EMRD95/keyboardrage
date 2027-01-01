@@ -24,15 +24,17 @@ void main(){
   float wet=smoothstep(-aa,aa,head);
   float line=1.-smoothstep(.012,.029,abs(head));
   float bevel=1.-smoothstep(.017,.017+aa,edge);
-  vec3 base=vec3(.013,.066,.094);
-  vec3 liquid=mix(base,tint,.28+.26*pow(abs(p.y)*2.,2.)+.105*exp(-abs(head)*4.));
+  // Near-black glass so the white word always stays readable; the 15s progression is carried by
+  // a thin wet meniscus line with a faint tinted reservoir instead of a bright colored fill.
+  vec3 base=vec3(.006,.010,.014);
+  vec3 liquid=mix(base,tint,.09+.10*pow(abs(p.y)*2.,2.)+.07*exp(-abs(head)*4.));
   vec3 col=mix(base,liquid,wet);
-  col=mix(col,tint,.27*exp(-abs(head)*5.)+.52*line);
-  col=mix(col,mix(vec3(.65,.78,.82)*.46,tint,wet),bevel);
+  col=mix(col,tint,.15*exp(-abs(head)*5.)+.40*line);
+  col=mix(col,mix(vec3(.65,.78,.82)*.28,tint*.42,wet),bevel);
   float tick=(1.-smoothstep(.006,.006+aa,abs(fract(v.x*6.+.5)-.5)*aspect/6.))*step(.37,-p.y);
-  col+=tick*vec3(.46,.51,.5);
+  col+=tick*vec3(.28,.31,.31);
   col=mix(col,base,idle*.45);
-  gl_FragColor=vec4(col,alpha*.96);
+  gl_FragColor=vec4(col,alpha*.985);
 }`;
 
 export class Gauge {
