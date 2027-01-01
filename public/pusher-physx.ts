@@ -397,6 +397,11 @@ export class PhysXPusherWorld {
     out[base+3]=av.x;out[base+4]=av.y;out[base+5]=av.z;
   }
 
+  wakeDynamic(id: number): void {
+    const b = this.bodies.get(id);
+    if (b?.dynamic && !b.kinematic && b.actor.isSleeping()) b.actor.wakeUp();
+  }
+
   // An actor's first sleeping sample still contains its final solver pose. Only skip subsequent
   // sleeping reads; this avoids the seven WebIDL component reads for stationary stock.
   readMovingPose(id: number, ptr: number): boolean {

@@ -166,6 +166,7 @@ export class JackpotTable {
   lost = 0;
   built = 0;
   holding = false;
+  private trayWasStopped = true;
   showerActive = 0;
   private px: PhysXPusherWorld['imports'];
   private shelfId: number;
@@ -835,18 +836,18 @@ export class JackpotTable {
   }
 
   private seedUpperDeck() {
-    // Organic, messy upper moving shelf packed wall-to-wall from headboard to front brass lip (zero grid!).
-    const mounds: [number, number, number, number][] = [
-      [-5.3, 2.55, 3.9, 2.1],
-      [-0.6, 3.65, 4.3, 2.2],
-      [4.0, 2.35, 3.8, 2.0],
-      [5.5, 4.65, 3.4, 1.8],
-    ];
-    // Seed only on the part of the tray that never passes the front edge so the resting pile is never disturbed.
-    const zMax = JP_UPPER_MIN_Z - JP_RADIUS - 0.36;
-    this.scatterLayer({ baseY: JP_UPPER_Y, level: 0, target: 145, zMin: 0.45, zMax, fromDeck: 1, minSep: JP_DIAM * 0.96, tiltMax: 0.0, colorChance: 0.06, mounds, avoidTowers: false });
-    this.scatterLayer({ baseY: JP_UPPER_Y, level: 1, target: 90, zMin: 0.48, zMax: zMax - 0.04, fromDeck: 1, minSep: JP_DIAM * 0.94, tiltMax: 0.09, colorChance: 0.17, mounds, avoidTowers: false });
-    this.scatterLayer({ baseY: JP_UPPER_Y, level: 2, target: 40, zMin: 0.56, zMax: zMax - 0.10, fromDeck: 1, minSep: JP_DIAM * 0.94, tiltMax: 0.16, colorChance: 0.21, mounds, avoidTowers: false });
+    // Open front, no retaining lip: seed a single, slightly irregular layer of loose medals.
+    // Stay inside the retracted tray so the opening stock doesn't spill before the first drop.
+    const pitch = JP_DIAM * 1.09;
+    const zMax = JP_UPPER_MIN_Z - JP_RADIUS - 0.30;
+    const xMax = JP_HALF_W - JP_RADIUS - 0.13;
+    for (let row = 0, z = 0.54; z < zMax; row++, z += pitch * Math.sqrt(3) / 2) {
+      for (let x = -xMax + 0.07 + (row % 2) * pitch / 2; x < xMax; x += pitch) {
+        if (this.rand() < 0.07) continue;
+        this.add(x + (this.rand() - 0.5) * 0.04, JP_UPPER_Y + JP_THICK / 2 + 0.006,
+          z + (this.rand() - 0.5) * 0.04, 0, 1, 1);
+      }
+    }
   }
 
   private ring(x: number, z: number, id: number, sides: number, rows: number, row: number, baseY: number, rMult = 1.04) {
@@ -1262,6 +1263,17 @@ export class JackpotTable {
         else hi = mid;
       }
       this.phase = (lo + hi) * 0.5;
+    }
+    if (this.trayWasStopped && Math.abs(targetFace - this.upperFace) > 1e-5) {
+      // A settled, single-layer coin can be asleep without a moving contact to wake it.
+      // Wake only the stock already supported by this tray as its motor starts; no impulses.
+      for (const c of this.disks) {
+        if (c.id > 0 && c.fromDeck === 1 && !c.dropped && c.y >= JP_UPPER_Y && c.y < JP_UPPER_Y + JP_DIAM
+          && c.z >= this.upperFace - JP_SHELF_LEN && c.z <= this.upperFace) this.world.wakeDynamic(c.id);
+      }
+      this.trayWasStopped = false;
+    } else if (this.holding) {
+      this.trayWasStopped = true;
     }
     this.placeShelf(targetFace);
     this.placeGates(this.gateProgress);

@@ -244,7 +244,8 @@ test('monolithic hollow coin tower stays calm idle, slides forward under avalanc
   // 1b. Upper shelf: constant-speed stroke (no slow-down or stop at the stroke ends) and the coins
   //     resting on it ride with the plate instead of sliding behind its stroke.
   const upperTrack = table.disks.filter(c => c.tower !== JP_MEGA_TOWER_ID && c.id > 0 && c.y > JP_UPPER_Y + 0.02 && c.y < JP_UPPER_Y + 0.62);
-  assert.ok(upperTrack.length > 100, 'expected the baked upper shelf pile to be tracked');
+  assert.ok(upperTrack.length >= 75 && upperTrack.length <= 95, `unexpected opening tray stock: ${upperTrack.length}`);
+  assert.ok(upperTrack.every(c => c.y <= JP_UPPER_Y + JP_THICK * 1.15), 'open upper tray should start as a single layer');
   {
     const rels = upperTrack.map(() => []);
     const speeds = [];

@@ -6,7 +6,7 @@ assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
 (async () => {
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=gl'] });
   try {
-    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }, { width: 390, height: 844 }, { width: 320, height: 740 }]) {
       const page = await browser.newPage({ viewport });
       const errors = [];
       page.on('pageerror', e => errors.push(String(e)));
@@ -51,10 +51,28 @@ assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
           const mid = left + towerNotch(slot, r.winW, coinR).center;
           return fall(mid, 0, startY).landed;
         });
-        return { graze, straight, bank, lanes };
+        // Fixed launches across three typical word lanes; count passes through the rail
+        // geometry independent of whether the chaser happens to be lit that instant.
+        const counts = [0, 0, 0, 0, 0];
+        let seed = 5013;
+        const random = Math.random;
+        Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+        try {
+          for (let i = 0; i < 12000; i++) {
+            const side = r.narrow ? .12 : .21;
+            const lane = i % 3 - 1;
+            c.launchWordCoin((.5 + lane * side * (.4 + .6 * Math.random())) * innerWidth, 0, 'common');
+            const coin = c.flying[0];
+            for (let j = 0; j < 510 && c.flying.length; j++) c.updateFlying(1 / 120, () => true);
+            if (coin?.notch >= 0) counts[coin.notch]++;
+          }
+        } finally { Math.random = random; }
+        return { graze, straight, bank, lanes, counts };
       });
       console.log(viewport, results);
       assert.deepEqual(results.lanes, [0, 1, 2, 3, 4], 'each pipe must have a clear approach through the bottom peg row');
+      assert.ok(Math.min(...results.counts) >= Math.max(...results.counts) * .70,
+        `the least accessible pipe should not lag far behind the most accessible: ${results.counts}`);
       assert.equal(results.graze.landed, -1);
       assert.ok(results.straight.contained > 0, 'full disc must be visible inside both rails before validation');
       assert.equal(results.straight.landed, 2);

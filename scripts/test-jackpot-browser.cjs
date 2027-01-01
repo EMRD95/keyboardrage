@@ -54,6 +54,8 @@ fs.mkdirSync(out, { recursive: true });
       hasReels: !!g.scene.getObjectByName('jackpot-reels'),
       hasStage: !!rig.jackpotStage,
       disks: rig.jackpotTable.disks.length,
+      upperStock: rig.jackpotTable.disks.filter(c => c.fromDeck === 1 && !c.dropped && c.y >= 1.28).length,
+      upperStacked: rig.jackpotTable.disks.filter(c => c.fromDeck === 1 && !c.dropped && c.y > 1.36).length,
       upperFace: Number(rig.jackpotTable.upperFace.toFixed(2)),
       hopperHalf: Number(rig.jackpotTable.hopperHalf.toFixed(2)),
       canvases: document.querySelectorAll('#game canvas').length,
@@ -75,7 +77,9 @@ fs.mkdirSync(out, { recursive: true });
     assert.equal(checks.hasReels, true);
     assert.equal(checks.hasStage, true);
     assert.equal(checks.canvases, 1);
-    assert.ok(checks.disks >= 750, `expected 750+ REAL live small PhysX coins, got ${checks.disks}`);
+    assert.ok(checks.disks >= 750, `expected 750+ coin instances, got ${checks.disks}`);
+    assert.ok(checks.upperStock >= 75 && checks.upperStock <= 95, `unexpected opening upper tray stock: ${checks.upperStock}`);
+    assert.equal(checks.upperStacked, 0, 'the open tray should start as a single layer');
     assert.equal(ranked.length, 0);
 
     // Verify flying coins launch straight from exact word positions (L/C/R), capture mid-flight,

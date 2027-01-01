@@ -664,7 +664,27 @@ export class JackpotStage {
 
     // The steel surface and cabinet face share the same square nose as the PhysX tray.
     this.upperDeck = new THREE.Group();
-    const upperTop = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH - 0.1, JP_UPPER_Y - 0.08, JP_SHELF_LEN), lacquerMat);
+    // Satin black anodized fascia: the existing softboxes reflect in the clear coat,
+    // with fine horizontal brushing to break up the otherwise perfectly flat highlight.
+    const finish = document.createElement('canvas');
+    finish.width = 256; finish.height = 64;
+    const fg = finish.getContext('2d')!;
+    const satin = fg.createLinearGradient(0, 0, 0, finish.height);
+    satin.addColorStop(0, '#111920');
+    satin.addColorStop(0.13, '#293743');
+    satin.addColorStop(0.47, '#1b2731');
+    satin.addColorStop(1, '#101820');
+    fg.fillStyle = satin;
+    fg.fillRect(0, 0, finish.width, finish.height);
+    const finishMap = new THREE.CanvasTexture(finish);
+    finishMap.colorSpace = THREE.SRGBColorSpace;
+    const upperFasciaMat = new THREE.MeshPhysicalMaterial({
+      map: finishMap, metalness: 0.36, roughness: 0.54, roughnessMap: metalBump,
+      clearcoat: 0.72, clearcoatRoughness: 0.26, bumpMap: metalBump, bumpScale: 0.006,
+      envMapIntensity: 1.3,
+    });
+    this.disposables.push(finishMap, upperFasciaMat);
+    const upperTop = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH - 0.1, JP_UPPER_Y - 0.08, JP_SHELF_LEN), upperFasciaMat);
     upperTop.position.set(0, (JP_UPPER_Y - 0.08) * 0.5 + 0.02, -JP_SHELF_LEN * 0.5);
     upperTop.castShadow = upperTop.receiveShadow = true;
     this.upperDeck.add(upperTop);

@@ -2,7 +2,14 @@ import type { KoiRun } from './koi-engine.js';
 import type { JackpotTableSnapshot } from './jackpot-table.js';
 
 export function towerNotch(slot: number, width: number, radius: number) {
-  return { center: (slot + 0.5) * width / 5, halfWidth: radius * 1.22 };
+  const outside = slot === 0 || slot === 4;
+  const wide = Math.max(0, Math.min(1, (width - 360) / 120));
+  const narrowInset = .125 + .020 * Math.max(0, Math.min(1, (width - 274) / 60));
+  const inset = narrowInset + (.135 - narrowInset) * wide;
+  const fraction = slot === 0 ? inset : slot === 4 ? 1 - inset : (slot + .5) / 5;
+  // Real disc clearance, calibrated against word launches and the crowded jackpot feed.
+  const clearance = outside ? .275 + .07 * wide : slot === 2 ? .21 - .035 * wide : .21 + .01 * wide;
+  return { center: fraction * width, halfWidth: radius * (1 + clearance) };
 }
 
 export function towerNotchSlot(x: number, left: number, width: number, radius: number) {

@@ -464,18 +464,20 @@ const notchDepth = (radius: number) => 2 * radius + 8;
 function drawTowerBar(
   c: Pen, w: number, h: number,
   locks: readonly boolean[], chaserIdx: number, cooling: boolean,
-  lockFlash: readonly number[], completeFlash: number, coinR: number,
+  completeFlash: number, coinR: number,
 ) {
   c.clearRect(0, 0, w, h);
   for (let i = 0; i < 5; i++) {
     const { center: x, halfWidth } = towerNotch(i, w, coinR);
     const locked = locks[i];
     const lit = i === chaserIdx;
-    const fl = lockFlash[i];
-
-    // Two open rails below each letter. No fill or joining bar behind falling words.
+    // The slot stays open-looking until it is validated.
     const y = h - notchDepth(coinR);
     const ready = lit && !cooling && !locked;
+    if (locked) {
+      c.fillStyle = '#f6f7f8';
+      c.fillRect(x - halfWidth, y, halfWidth * 2, h - y);
+    }
     c.beginPath();
     c.moveTo(x - halfWidth, y);
     c.lineTo(x - halfWidth, h);
@@ -484,27 +486,15 @@ function drawTowerBar(
     c.strokeStyle = '#080b12e8';
     c.lineWidth = 3.4;
     c.stroke();
-    c.strokeStyle = locked ? '#92ecc3' : ready ? '#ffe4aa' : '#8c959e';
+    c.strokeStyle = locked ? '#ffffff' : ready ? '#ffe4aa' : '#8c959e';
     c.lineWidth = locked || ready ? 1.9 : 1.1;
     c.stroke();
 
-    // A settled green letter + check stay visible after the active target advances.
-    const fg = locked ? '#a6f5ce' : completeFlash > .12 || ready ? '#ffe4aa' : '#c1c6cb';
+    const fg = locked ? '#151a21' : completeFlash > .12 || ready ? '#ffe4aa' : '#c1c6cb';
     c.save();
     c.shadowColor = '#040609';
-    c.shadowBlur = 3;
+    c.shadowBlur = locked ? 0 : 3;
     letters(c, TOWER_LETTERS[i], x, (y + h) * .5, Math.min(14, coinR * 1.36), fg, 900);
-    if (locked) {
-      c.lineWidth = 1.5 + fl * .35;
-      c.strokeStyle = fg;
-      c.beginPath();
-      const markX = x + halfWidth + 4;
-      const markY = h - 5;
-      c.moveTo(markX, markY - 1);
-      c.lineTo(markX + 3, markY + 2);
-      c.lineTo(markX + 8, markY - 4);
-      c.stroke();
-    }
     c.restore();
   }
 }
@@ -519,8 +509,6 @@ export class JackpotCabinet {
   private chaserIdx = 0;
   private chaserClock = 0;
   private lockCooldown = 0;
-  private shimmerT = 0;
-  private lockFlash = [0, 0, 0, 0, 0];
   private completeFlash = 0;
   private lastTowerStamp = '';
   private pegs: Peg[] = [];
@@ -682,16 +670,8 @@ ${shader.fragmentShader}`.replace('#include <color_fragment>', `#include <color_
   syncTowerBar(dt: number, locks: readonly boolean[], _towerActive: boolean, reduced: boolean) {
     const r = this.rect;
     if (!r) return;
-    if (!reduced) this.shimmerT += dt;
     this.lockCooldown = Math.max(0, this.lockCooldown - dt);
     this.completeFlash = Math.max(0, this.completeFlash - dt * 1.4);
-    let anyFlash = false;
-    for (let i = 0; i < 5; i++) {
-      if (this.lockFlash[i] > 0) {
-        this.lockFlash[i] = Math.max(0, this.lockFlash[i] - dt * 2.5);
-        anyFlash = true;
-      }
-    }
     this.chaserClock += dt;
     // Calm, steady diode cycle across ALL 5 letters (including already locked ones!).
     if (this.chaserClock >= 0.55) {
@@ -701,12 +681,11 @@ ${shader.fragmentShader}`.replace('#include <color_fragment>', `#include <color_
     const barH = notchDepth(this.coinR) + 2;
     const mask = locks.reduce((acc, on, i) => acc | (on ? 1 << i : 0), 0);
     const cooling = this.lockCooldown > 0;
-    const animKey = (anyFlash || this.completeFlash > 0.02 ? Math.floor(this.shimmerT * 20) : 0) * 2 + (cooling ? 1 : 0);
-    const stamp = `${r.winW}:${barH}:${mask}:${this.chaserIdx}:${animKey}`;
+    const stamp = `${r.winW}:${barH}:${mask}:${this.chaserIdx}:${cooling}:${this.completeFlash > .12}`;
     if (stamp !== this.lastTowerStamp) {
       this.lastTowerStamp = stamp;
       this.towerPanel.draw(r.winW, barH, this.res, (c, w, h) =>
-        drawTowerBar(c, w, h, locks, this.chaserIdx, cooling, this.lockFlash, this.completeFlash, this.coinR));
+        drawTowerBar(c, w, h, locks, this.chaserIdx, cooling, this.completeFlash, this.coinR));
       this.towerPanel.place(r.cx, r.winBottom - barH * 0.5 - NOTCH_BOTTOM_INSET, r.winW, barH);
     }
   }
@@ -716,12 +695,10 @@ ${shader.fragmentShader}`.replace('#include <color_fragment>', `#include <color_
   setChaserIdxForTest(idx: number) { this.chaserIdx = ((idx % 5) + 5) % 5; this.chaserClock = 0; }
   notifyTowerGate(slot: number, res: 'ignored' | 'locked' | 'complete', _locks: readonly boolean[]) {
     if (res === 'locked') {
-      this.lockFlash[slot] = 1.0;
       // Steady arcade pacing so a single jackpot earns ~1-2 letters instead of wiping the standing tower!
       this.lockCooldown = 3.8;
       this.lastTowerStamp = '';
     } else if (res === 'complete') {
-      for (let i = 0; i < 5; i++) this.lockFlash[i] = 1.0;
       this.completeFlash = 0.9;
       this.lockCooldown = 8.5;
       this.lastTowerStamp = '';
