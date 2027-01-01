@@ -367,12 +367,20 @@ export function streamStep(y: number, speed: number, elapsed: number, reduced: b
   return travel + Math.max(0,260-y-travel,margin*(reduced ? 1 : 1-Math.exp(-dt/145)));
 }
 
+// Vertical band of the falling word stream as fractions of viewport height: spawn line (top)
+// and miss line (bottom). Compact = Koi Jackpot, where the words fall all the way to mid-screen
+// so they stay big and readable over the 3D cabinet; wide = classic Koi Rush.
+export function wordBand(aspect:number, compact=false) {
+  const portrait=aspect<.86;
+  if(compact) return portrait ? {top:.065,bottom:.50} : {top:.042,bottom:.50};
+  return portrait ? {top:.127,bottom:.351} : {top:.051,bottom:.445};
+}
+
 export function wordPose(aspect:number, fraction:number, width:number, lane:number, active:boolean, compact=false) {
   const portrait=aspect<.86;
-  // Compact (Koi Jackpot): spread words cleanly across the entire upper half of the screen
-  // with generous vertical spacing so consecutive rows never stack or touch.
-  const top=compact?(portrait?.065:.042):(portrait?.127:.051);
-  const bottom=compact?(portrait?.37:.41):(portrait?.351:.445);
+  // Compact (Koi Jackpot): spread words cleanly from the top down to mid-screen with generous
+  // vertical spacing so consecutive rows never stack or touch.
+  const {top,bottom}=wordBand(aspect,compact);
   const allowed=compact?(portrait?.86:.62):(portrait?.72:.41);
   const size=(bottom-top)/(compact?8.2:7.5) * (active ? (compact?1.0:.93) : (compact?.74:.77));
   const scale=Math.min(size/48,aspect*allowed/width);

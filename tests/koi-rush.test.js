@@ -403,3 +403,22 @@ test('paintWord honours right-to-left languages and erases typed prefix', () => 
     if (oldWindow === undefined) delete global.window; else global.window = oldWindow;
   }
 });
+
+test('Koi Jackpot word stream falls to mid-screen over a dark veil band and the rows never collide', () => {
+  const { wordPose, wordBand } = load('koi-engine');
+  for (const [w, h] of [[1440, 900], [1920, 1080], [390, 844]]) {
+    const aspect = w / h, band = wordBand(aspect, true);
+    assert.ok(Math.abs(band.bottom - .5) < 1e-9, `expected the jackpot miss line at mid-screen, got ${band.bottom}`);
+    const top = wordPose(aspect, 0, 200, 0, true, true), missed = wordPose(aspect, 1, 200, 0, true, true);
+    assert.ok(Math.abs(top.y - band.top) < 1e-9 && Math.abs(missed.y - .5) < 1e-9, `${w}x${h}: ${JSON.stringify({ top, missed })}`);
+    assert.ok(missed.scale > wordPose(aspect, 1, 200, 0, true, false).scale, 'jackpot words must be larger than the classic band');
+    let previous = 1;
+    for (let index = 0; index <= 3; index++) {
+      const width = index % 2 ? 480 : 120;
+      const pose = wordPose(aspect, (600 - 80 * index) / 600, width, index % 2 ? -1 : 1, index === 0, true);
+      assert.ok(pose.y < previous && pose.y >= band.top - 1e-9 && pose.y <= band.bottom);
+      assert.ok(pose.x * w - width * pose.scale * h * .5 >= -1e-6 && pose.x * w + width * pose.scale * h * .5 <= w + 1e-6, `${w}x${h} row ${index} out of screen`);
+      previous = pose.y;
+    }
+  }
+});

@@ -13,7 +13,7 @@ import { Wheel, Slots, PinBoard } from './koi-sides.js';
 import { Panel } from './koi-panel.js';
 import { PhysXPusherWorld } from './pusher-physx.js';
 import { Gauge } from './koi-gauge.js';
-import { DURATION } from './koi-engine.js';
+import { DURATION, wordBand } from './koi-engine.js';
 import { HEIGHT, KoiTable } from './koi-table.js';
 import { Feedback } from './koi-feedback.js';
 import { MedalBatch } from './koi-medals.js';
@@ -35,6 +35,9 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
   const backdrop=new Panel(group,-90), motor=new Panel(group,-83), sign=new Panel(group,-54);
   const meter=new Panel(group,-53), prompt=new Panel(group,-52), counter=new Panel(group,-50);
   const fuse=new Panel(group,-51,'koi-fuse');
+  // Dark veil behind the falling words: over the cabinet (-86) and its reels (-85), under the
+  // pegboard pegs/coins (-84..-81), the win stamps (-57) and the active-word pill (-52/-53).
+  const wordVeil=new Panel(group,-84.5,'koi-word-veil');
   const pusherParam=new URLSearchParams(location.search).get('pusher');
   const isLegacy=pusherParam==='3' || pusherParam==='4';
   if(!isLegacy && !r.jackpot){
@@ -207,7 +210,7 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
       lastCount=stamp;
     }
     const f=r.focus;
-    const ph=Math.min(h*(jackpot?.088:.062),f.height*h*1.32,w*.105);
+    const ph=Math.min(h*(jackpot?.088:.062),f.height*h*1.32,w*(jackpot?.125:.105));
     const pw=Math.min((narrow?.85:.57)*w,Math.max(f.width*w+2.5*ph,Math.min(w*(narrow?.71:.29),h*.51)));
     gauge.place(f.x*w,f.y*h,pw,ph,r,dt,motion.matches);
     const state=`${pw}:${r.dirty}:${!!r.warning}:${r.lastCost}:${r.value(r.tier)}`;
@@ -241,6 +244,30 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
       jackpotStage.sync(dt,jackpotTable,wheel,motion.matches,ev=>effects.coinEvent(ev));
     }
   }
+  // Minimalist-style dark veil behind the falling words: it dims the cabinet glass + reels that
+  // sit right behind the text, then fades out over the top of the 3D pusher so the lower rows
+  // keep their contrast down to the mid-screen miss line.
+  function syncWordVeil() {
+    if(!jackpot||!frame){ wordVeil.place(0,0,0,0); return; }
+    const {w,h,cx}=frame, jr=jackpotLayout(frame), band=wordBand(w/Math.max(1,h),true);
+    const top=Math.min(jr.winTop,(band.top-.012)*h);
+    const bottom=Math.min(h,(band.bottom+.075)*h);
+    const vw=jr.cabW, vh=Math.max(1,bottom-top);
+    const glass=Math.max(0,Math.min(1,(jr.winBottom-top)/vh));
+    const miss=Math.max(glass,Math.min(1,(band.bottom*h-top)/vh));
+    wordVeil.draw(vw,vh,resolution,(c,pw,ph)=>{
+      const g=c.createLinearGradient(0,0,0,ph), ink='2,4,8';
+      g.addColorStop(0,`rgba(${ink},.64)`);
+      g.addColorStop(glass,`rgba(${ink},.64)`);
+      g.addColorStop(miss,`rgba(${ink},.34)`);
+      g.addColorStop(1,`rgba(${ink},0)`);
+      c.fillStyle=g;
+      c.beginPath();
+      c.roundRect(3,0,pw-6,ph,Math.min(20,pw*.045,ph*.12));
+      c.fill();
+    });
+    wordVeil.place(cx,(top+bottom)*.5,vw,vh);
+  }
   function resize(s:ThreeThemeResizeInfo) {
     const {width:w,height:h}=s;
     frame=layout(w,h);
@@ -253,11 +280,13 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
       backdrop.place(0,0,0,0);
       jackpotStage?.resize(frame);
       jackpotCab?.resize(frame,resolution);
+      syncWordVeil();
     } else {
       backdrop.draw(w,h,ratio,c=>{scenery(c,frame,art);housings(c,frame,art);});
       backdrop.place(w/2,h/2,w,h);
       motor.draw(frame.near,frame.unit*.72,resolution,(c,w,h)=>blade(c,w,h,art));
       metal?.resize(frame);
+      wordVeil.place(0,0,0,0);
     }
     meter.draw(32,8,1,(c,w,h)=>{c.fillStyle=jackpot?'#7df9ff':'#ffed87';c.fillRect(0,0,w,h);});
     fuse.draw(32,8,1,(c,w,h)=>{c.fillStyle=jackpot?'#b684ff':'#ffae48';c.fillRect(0,0,w,h);});
@@ -299,7 +328,7 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
       controls?.remove();lamps?.dispose();album?.dispose();jackpotBook?.dispose();jackpotCab?.dispose();jackpotStage?.dispose();
       document.body.classList.remove('lantern-festival','koi-jackpot');
       group.removeFromParent();
-      for(const p of [backdrop,motor,sign,meter,prompt,fuse,counter])p.dispose();
+      for(const p of [backdrop,motor,sign,meter,prompt,fuse,counter,wordVeil])p.dispose();
       wings?.dispose();effects.dispose();metal?.dispose();table?.dispose();jackpotTable?.dispose();gauge.dispose();
     }
   };
