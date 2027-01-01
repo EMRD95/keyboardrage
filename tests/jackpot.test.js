@@ -194,7 +194,7 @@ test('monolithic hollow coin tower stays calm idle, slides forward under avalanc
   await mod.evaluate();
   const factory = () => mod.namespace.default({ wasmBinary: fs.readFileSync(path.join(pkg, 'physx-js-webidl.wasm')) });
   const { PhysXPusherWorld } = load('pusher-physx', factory);
-  const { JackpotTable, JP_MEGA_TOWER_ID, JP_UPPER_SPEED, JP_UPPER_Y } = load('jackpot-table');
+  const { JackpotTable, JP_MEGA_TOWER_ID, JP_THICK, JP_UPPER_SPEED, JP_UPPER_Y } = load('jackpot-table');
   const { INITIAL_JACKPOT_TABLE } = load('jackpot-init');
   const { JackpotState } = load('jackpot');
   const { KoiRun } = load('koi-engine');
@@ -209,6 +209,22 @@ test('monolithic hollow coin tower stays calm idle, slides forward under avalanc
       const separation = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
       assert.ok(separation >= 0.72, `same-lane handoff overlapped disks: centers ${separation.toFixed(3)} apart`);
     } finally { inletWorld.dispose(); }
+  });
+
+  await t.test('upper deck supports a coin on its square nose without a bevel', async () => {
+    const testWorld = await PhysXPusherWorld.create({ dynamicCCD: 'speculative' });
+    try {
+      const testTable = new JackpotTable(testWorld, () => {}, INITIAL_JACKPOT_TABLE);
+      // Isolated flat coin with its center just behind the true front edge.
+      for (const c of testTable.disks) if (c.id > 0) testWorld.imports.px_remove(c.id);
+      testTable.disks.length = 0;
+      testTable.hold(true);
+      const r = new KoiRun();
+      const coin = testTable.add(0, JP_UPPER_Y + .15, testTable.upperFace - .14);
+      for (let i = 0; i < 30; i++) testTable.update(1 / 60, r);
+      assert.ok(Math.abs(coin.y - (JP_UPPER_Y + JP_THICK / 2)) < .018, `expected flat top to reach the nose: y=${coin.y}`);
+      assert.ok(Math.hypot(coin.qx, coin.qz) < .02, 'coin should remain flat on the tray');
+    } finally { testWorld.dispose(); }
   });
 
   // 1. Calm idle: zero movement, zero wobble, zero drops over 3s.

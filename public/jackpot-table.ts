@@ -17,7 +17,7 @@ const JP_HARD_CAPACITY = 2600;
 
 // Upper sliding reciprocating shelf ("two-deck" pusher).
 export const JP_UPPER_Y = 1.28;      // ~20 coin thicknesses above lower deck = tall waterfall drop!
-export const JP_SHELF_LEN = 7.4;
+export const JP_SHELF_LEN = 7.74;
 export const JP_UPPER_MIN_Z = 3.70;
 export const JP_UPPER_MAX_Z = 6.65;
 // Steady reciprocating stroke: the shelf face cruises at JP_UPPER_SPEED both ways (never slows mid-stroke,
@@ -76,16 +76,6 @@ const MEGA_SHATTER_Z = JP_LOWER_EDGE + 0.45;
 const SIDES = 6, ROWS = 5, TOWER_SIZE = SIDES * ROWS;
 const LANES = [-6.2, 6.2, -3.1, 3.1];
 
-const UPPER_LIP_TILT = 0.61; // ~35 deg real machined bevel so pushed-out coins slide cleanly off instead of cantilevering back
-const UPPER_LIP_HZ = 0.22;
-const UPPER_LIP_HY = 0.04;
-const UPPER_LIP_COS = Math.cos(UPPER_LIP_TILT);
-const UPPER_LIP_SIN = Math.sin(UPPER_LIP_TILT);
-const UPPER_LIP_TOP_LEN = 2 * UPPER_LIP_HZ * UPPER_LIP_COS - 0.02;
-const UPPER_LIP_YC = JP_UPPER_Y - 0.002 - UPPER_LIP_HY * UPPER_LIP_COS - UPPER_LIP_HZ * UPPER_LIP_SIN;
-const UPPER_LIP_ZOFF = UPPER_LIP_HZ * UPPER_LIP_COS;
-const UPPER_LIP_QX = Math.sin(UPPER_LIP_TILT * 0.5);
-const UPPER_LIP_QW = Math.cos(UPPER_LIP_TILT * 0.5);
 
 export type JackpotCoin = {
   id: number;
@@ -179,8 +169,6 @@ export class JackpotTable {
   showerActive = 0;
   private px: PhysXPusherWorld['imports'];
   private shelfId: number;
-  private pushFaceId: number;
-  private lipBevelId: number;
   private leftGateId: number;
   private rightGateId: number;
   private placedGateProgress = NaN;
@@ -341,17 +329,9 @@ export class JackpotTable {
 
   private placeShelf(face: number, snap = false) {
     const p = this.px;
-    const shelfZ = face - UPPER_LIP_TOP_LEN - JP_SHELF_LEN / 2;
-    const pfZ = face - 0.18;
-    const lbZ = face - UPPER_LIP_ZOFF;
-    if (snap) {
-      p.px_place(this.shelfId, 0, JP_UPPER_Y / 2 + 0.01, shelfZ, 0, 0, 0, 1);
-      p.px_place(this.pushFaceId, 0, 0.52, pfZ, 0, 0, 0, 1);
-      p.px_place(this.lipBevelId, 0, UPPER_LIP_YC, lbZ, UPPER_LIP_QX, 0, 0, UPPER_LIP_QW);
-    }
+    const shelfZ = face - JP_SHELF_LEN / 2;
+    if (snap) p.px_place(this.shelfId, 0, JP_UPPER_Y / 2 + 0.01, shelfZ, 0, 0, 0, 1);
     p.px_target(this.shelfId, 0, JP_UPPER_Y / 2 + 0.01, shelfZ, 0, 0, 0, 1);
-    p.px_target(this.pushFaceId, 0, 0.52, pfZ, 0, 0, 0, 1);
-    p.px_target(this.lipBevelId, 0, UPPER_LIP_YC, lbZ, UPPER_LIP_QX, 0, 0, UPPER_LIP_QW);
   }
 
   constructor(
@@ -383,17 +363,14 @@ export class JackpotTable {
       p.px_box(s * (JP_HALF_W + 0.2), JP_UPPER_Y + 1.8, JP_SIDE_OPEN_Z / 2, 0.2, JP_UPPER_Y + 1.8, JP_SIDE_OPEN_Z / 2, 0, 0);
     }
 
-    // Moving upper sliding shelf (kinematic! flat bed ends at upperFace - 0.34, lower vertical push face at upperFace,
-    // real 35-deg chamfered front lip connects them flush so pushed-out coins slide cleanly down instead of returning!).
-    // The 9th px_box argument gives the flat bed its own high-grip tray material so the upper coins ride with it.
+    // One rectangular tray, with a square nose at upperFace and no separate bevel.
+    // The 9th px_box argument gives the bed its high-grip tray material.
     this.upperFace = this.shelfFace(this.phase);
     this.shelfId = p.px_box(
-      0, JP_UPPER_Y / 2 + 0.01, this.upperFace - UPPER_LIP_TOP_LEN - JP_SHELF_LEN / 2,
+      0, JP_UPPER_Y / 2 + 0.01, this.upperFace - JP_SHELF_LEN / 2,
       JP_HALF_W - 0.05, JP_UPPER_Y / 2 - 0.01, JP_SHELF_LEN / 2,
       0, 1, 1,
     );
-    this.pushFaceId = p.px_box(0, 0.52, this.upperFace - 0.18, JP_HALF_W - 0.05, 0.50, 0.18, 0, 1);
-    this.lipBevelId = p.px_box(0, UPPER_LIP_YC, this.upperFace - UPPER_LIP_ZOFF, JP_HALF_W - 0.05, UPPER_LIP_HY, UPPER_LIP_HZ, 0, 1);
     this.placeShelf(this.upperFace, true);
 
     // Kinematic angled corner brass funnel gates on the lower deck front corners!
@@ -980,7 +957,7 @@ export class JackpotTable {
       p.px_step(DT);
     }
     p.px_pose(this.shelfId, 0);
-    this.upperFace = a[2] + JP_SHELF_LEN / 2 + UPPER_LIP_TOP_LEN;
+    this.upperFace = a[2] + JP_SHELF_LEN / 2;
     for (let i = this.disks.length - 1; i >= 0; i--) {
       const c = this.disks[i];
       if (c.tower === JP_MEGA_TOWER_ID || c.id <= 0) continue;
@@ -1296,7 +1273,7 @@ export class JackpotTable {
   private readPoses(run: KoiRun) {
     const p = this.px, a = this.pose;
     p.px_pose(this.shelfId, 0);
-    this.upperFace = a[2] + JP_SHELF_LEN / 2 + UPPER_LIP_TOP_LEN;
+    this.upperFace = a[2] + JP_SHELF_LEN / 2;
 
     if (this.megaBody) {
       p.px_pose(this.megaBody, 0);

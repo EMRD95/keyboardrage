@@ -662,33 +662,17 @@ export class JackpotStage {
     this.leftGate.receiveShadow = this.rightGate.receiveShadow = true;
     this.scene.add(this.leftGate, this.rightGate);
 
-    // 4. Elevated Moving UPPER DECK — top surface matches PhysX JP_UPPER_Y=1.280 EXACTLY (0mm gap/clipping!).
+    // The steel surface and cabinet face share the same square nose as the PhysX tray.
     this.upperDeck = new THREE.Group();
     const upperTop = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH - 0.1, JP_UPPER_Y - 0.08, JP_SHELF_LEN), lacquerMat);
-    upperTop.position.set(0, (JP_UPPER_Y - 0.08) * 0.5 + 0.02, -0.34 - JP_SHELF_LEN * 0.5);
+    upperTop.position.set(0, (JP_UPPER_Y - 0.08) * 0.5 + 0.02, -JP_SHELF_LEN * 0.5);
     upperTop.castShadow = upperTop.receiveShadow = true;
     this.upperDeck.add(upperTop);
 
     const upperPlaySurface = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH - 0.1, 0.06, JP_SHELF_LEN), deckMat);
-    upperPlaySurface.position.set(0, JP_UPPER_Y - 0.03, -0.34 - JP_SHELF_LEN * 0.5);
-    upperPlaySurface.receiveShadow = true;
+    upperPlaySurface.position.set(0, JP_UPPER_Y - 0.03, -JP_SHELF_LEN * 0.5);
+    upperPlaySurface.castShadow = upperPlaySurface.receiveShadow = true;
     this.upperDeck.add(upperPlaySurface);
-
-    const upperPushFill = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH - 0.1, 1.00, 0.36), lacquerMat);
-    upperPushFill.position.set(0, 0.52, -0.18);
-    upperPushFill.castShadow = upperPushFill.receiveShadow = true;
-    this.upperDeck.add(upperPushFill);
-
-    // Real 35-deg chamfered front lip matching PhysX lipBevelId flush (0mm seam!).
-    const upperLip = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH - 0.08, 0.08, 0.44), brassMat);
-    upperLip.position.set(0, 1.119, -0.180);
-    upperLip.rotation.x = 0.61;
-    upperLip.castShadow = true;
-    this.upperDeck.add(upperLip);
-
-    const pusherRail = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH - 0.08, 0.22, 0.12), brassMat);
-    pusherRail.position.set(0, 0.13, -0.04);
-    this.upperDeck.add(pusherRail);
     this.scene.add(this.upperDeck);
 
     // 5. Rear Headboard Wall + Glowing Brass Slot Payout Chute Mouth!
