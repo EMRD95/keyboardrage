@@ -127,6 +127,7 @@ body[data-theme="koi-rush"] .koi-rate {font-size:0}
 body[data-theme="koi-rush"] .koi-rate #koi-wpm {font-size:30px}
 /* Minimal icon deck for the Lantern Festival table controls. */
 #lantern-controls {position:absolute;inset:auto 2.6% 2.2%;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:4}
+#lantern-controls[hidden] {display:none!important}
 #lantern-controls .lantern-pad {display:flex;gap:8px;pointer-events:auto}
 #lantern-controls button {position:relative;width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:50%;border:2px solid #ecb95c;background:#24110be0;color:#ffe3a0;box-shadow:0 3px 12px #0007;cursor:pointer;pointer-events:auto;touch-action:manipulation}
 #lantern-controls button:hover {background:#3b1a0b;border-color:#ffe69a}
@@ -152,13 +153,42 @@ body[data-theme="koi-rush"] .koi-rate #koi-wpm {font-size:30px}
 #koi-rules summary,#lantern-book summary {cursor:pointer;color:#78eadd;font:600 11px/1.5 Inter;padding:3px 0}
 #koi-rules details small,#lantern-book details small {display:block;margin-top:4px}
 
+body[data-theme="koi-rush"].koi-jackpot {
+  --accent:#7df9ff;
+  --accent-2:#b684ff;
+}
 body[data-theme="koi-rush"].koi-jackpot .brand-block {display:none!important}
 body[data-theme="koi-rush"].koi-jackpot #koi-rules > small,
 body[data-theme="koi-rush"].koi-jackpot #koi-rules > details {display:none!important}
-#jackpot-panel {display:flex;flex-direction:column;gap:4px;font-size:11px;color:#f2e8cc}
+body[data-theme="koi-rush"].koi-jackpot :is(#settings-button,.koi-sound) {
+  background:#070b14dd;border-color:#7df9ff66;color:#e8f9ff
+}
+body[data-theme="koi-rush"].koi-jackpot :is(#settings-button,.koi-sound):hover {
+  background:#111b2e;border-color:#7df9ff
+}
+body[data-theme="koi-rush"].koi-jackpot #koi-sound[aria-pressed="true"] {
+  background:#0f2436;border-color:#7df9ff;color:#7df9ff
+}
+body[data-theme="koi-rush"].koi-jackpot #settings-menu {
+  background:#060912f5;border-color:#7df9ff55
+}
+body[data-theme="koi-rush"].koi-jackpot .kr-menu {
+  background:#070b14;border-color:#7df9ff66
+}
+body[data-theme="koi-rush"].koi-jackpot #lantern-controls button {
+  background:#070b14e0;border-color:#7df9ff66;color:#7df9ff
+}
+body[data-theme="koi-rush"].koi-jackpot #lantern-controls button:hover,
+body[data-theme="koi-rush"].koi-jackpot #lantern-controls button.active {
+  background:#132038;border-color:#4dffb5;color:#4dffb5
+}
+body[data-theme="koi-rush"].koi-jackpot #GamePaused {
+  background:#050812f5;border-color:#7df9ff;color:#7df9ff
+}
+#jackpot-panel {display:flex;flex-direction:column;gap:4px;font-size:11px;color:#e8edf5}
 #jackpot-panel table {width:100%;border-collapse:collapse;font-size:10px;font-variant-numeric:tabular-nums}
-#jackpot-panel th {color:#ffd988;padding:1px 3px;border-bottom:1px solid #d5ab5955}
-#jackpot-panel td {background:#0f2e36;padding:1px 3px;text-align:center;border-bottom:1px solid #041b24}
+#jackpot-panel th {color:#7df9ff;padding:1px 3px;border-bottom:1px solid #7df9ff44}
+#jackpot-panel td {background:#0b1120;padding:1px 3px;text-align:center;border-bottom:1px solid #04070f}
 .jackpot-icons {display:flex;flex-direction:column;gap:2px}
-.jackpot-icons div {display:flex;align-items:center;gap:6px;background:#0c252e;border-radius:6px;padding:1px 5px;line-height:1.25}
+.jackpot-icons div {display:flex;align-items:center;gap:6px;background:#0b1120;border-radius:6px;padding:1px 5px;line-height:1.25}
 .jackpot-icons canvas {width:18px;height:18px;flex:0 0 18px}

@@ -1,32 +1,42 @@
 import * as THREE from 'three';
-import type { Art, Frame } from './koi-art.js';
+import type { Frame } from './koi-art.js';
 import {
-  JP_HALF_W, JP_LOWER_EDGE, JP_MEDAL, JP_RADIUS, JP_SHELF_LEN,
+  JP_BUMPER, JP_HALF_W, JP_LOWER_EDGE, JP_MEDAL, JP_RADIUS, JP_SHELF_LEN,
   JP_SIDE_OPEN_Z, JP_THICK, JP_UPPER_Y, JP_WIDTH,
-  type JackpotTable,
+  type CoinEvent, type JackpotTable,
 } from './jackpot-table.js';
 import type { JackpotSlots } from './jackpot.js';
+import { drawKrCoinFace, drawKrCoinHeight, krBackdropCanvas } from './jackpot-art.js';
 
-// Build a smooth, warm, continuous arcade cabinet HDR environment dome once at init.
-// Avoiding harsh pitch-black gaps between thin ultra-bright cards completely eliminates
-// dark-to-white reflection strobing on hundreds of moving satin-gold coins.
+// High-detail studio HDRI dome with multi-bank fluorescent ceiling ribs, warm champagne
+// key strips, brushed titanium midtone walls, and soft cyan/violet arcade rim lights.
+// Smooth PMREM pre-filter keeps liquid metallic coin reflections crisp with ZERO flicker!
 function buildArcadeEnv(renderer: THREE.WebGLRenderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
   const env = new THREE.Scene();
 
-  // Continuous warm-gold interior cabinet dome (no black voids anywhere!).
   const domeCanvas = document.createElement('canvas');
   domeCanvas.width = 512; domeCanvas.height = 256;
   const g = domeCanvas.getContext('2d')!;
   const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.00, '#fff0c8'); // luminous warm canopy ceiling
-  grad.addColorStop(0.22, '#c89b62'); // brushed warm brass upper trim
-  grad.addColorStop(0.45, '#7c5335'); // warm lacquered wood walls
-  grad.addColorStop(0.56, '#436e72'); // subtle koi-lake teal horizon bounce
-  grad.addColorStop(0.75, '#4b2a19'); // warm mahogany bounce floor
-  grad.addColorStop(1.00, '#2e180d');
+  grad.addColorStop(0.00, '#f4f8ff');
+  grad.addColorStop(0.18, '#dcd2ee');
+  grad.addColorStop(0.38, '#939eb8');
+  grad.addColorStop(0.50, '#5a6e82');
+  grad.addColorStop(0.62, '#4f8c9c');
+  grad.addColorStop(0.80, '#3a344c');
+  grad.addColorStop(1.00, '#221f2e');
   g.fillStyle = grad; g.fillRect(0, 0, 512, 256);
+  // Subtle dark architectural mullions & studio softbox banks in upper dome so tilted
+  // gold coins roll smoothly across authentic warm/cool studio contrast bands!
+  for (let i = 0; i < 6; i++) {
+    const x = i * (512 / 6);
+    g.fillStyle = i % 2 ? 'rgba(255,244,218,0.45)' : 'rgba(220,245,255,0.40)';
+    g.fillRect(x + 12, 12, 56, 48);
+    g.fillStyle = 'rgba(22,26,38,0.22)';
+    g.fillRect(x, 0, 10, 140);
+  }
   const domeTex = new THREE.CanvasTexture(domeCanvas);
   domeTex.colorSpace = THREE.SRGBColorSpace;
   domeTex.mapping = THREE.EquirectangularReflectionMapping;
@@ -45,19 +55,15 @@ function buildArcadeEnv(renderer: THREE.WebGLRenderer) {
     m.rotation.set(rx, ry, 0);
     env.add(m);
   };
-  // Broad soft overhead marquee glow (gentle intensity so coins gleam without clipping white!).
-  softCard(36, 12, '#fff0c9', 1.45, 0, 15, 3, Math.PI / 2, 0);
-  softCard(32, 8, '#ffda98', 1.15, 0, 13, 14, Math.PI / 2.4, 0);
-  // Wide warm slot cabinet bounce behind the upper deck.
-  softCard(28, 7, '#ffebc2', 1.20, 0, 8, -16, 0, 0);
-  // Soft warm amber side reflections.
-  softCard(10, 22, '#ff9c5a', 0.95, -18, 6, 3, 0, Math.PI / 2);
-  softCard(10, 22, '#ffaa64', 0.95, 18, 6, 3, 0, -Math.PI / 2);
-  // Gentle teal horizon bounce matching the lower glowing jade hopper.
-  softCard(34, 10, '#58c9c2', 0.72, 0, 1.5, 18, 0, Math.PI);
+  softCard(36, 10, '#fff0d0', 1.48, 0, 15, 3, Math.PI / 2, 0);
+  softCard(26, 6, '#ffffff', 1.25, -10, 14, 10, Math.PI / 2.2, 0);
+  softCard(26, 6, '#fff0cc', 1.25, 10, 14, 10, Math.PI / 2.2, 0);
+  softCard(28, 7, '#d9f6ff', 1.15, 0, 8, -16, 0, 0);
+  softCard(10, 22, '#7df9ff', 1.05, -18, 6, 3, 0, Math.PI / 2);
+  softCard(10, 22, '#b684ff', 1.05, 18, 6, 3, 0, -Math.PI / 2);
+  softCard(34, 10, '#4dffb5', 0.72, 0, 1.5, 18, 0, Math.PI);
 
-  // Higher PMREM blur keeps reflections silky smooth across tilted coin faces.
-  const rt = pmrem.fromScene(env, 0.075);
+  const rt = pmrem.fromScene(env, 0.068);
   domeTex.dispose();
   env.traverse(obj => {
     if (obj instanceof THREE.Mesh) { obj.geometry.dispose(); (obj.material as THREE.Material).dispose(); }
@@ -66,33 +72,37 @@ function buildArcadeEnv(renderer: THREE.WebGLRenderer) {
   return rt;
 }
 
+// Anodized matte obsidian carbon playfield with etched cyan/violet micro-grid.
 function makeDeckMaps() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 512;
   const g = c.getContext('2d')!;
   const bg = g.createLinearGradient(0, 0, 0, 512);
-  bg.addColorStop(0, '#07222c'); bg.addColorStop(0.5, '#0e424e'); bg.addColorStop(1, '#07242c');
+  bg.addColorStop(0, '#050811'); bg.addColorStop(0.5, '#0b1120'); bg.addColorStop(1, '#060a14');
   g.fillStyle = bg; g.fillRect(0, 0, 512, 512);
-  g.strokeStyle = '#d4aa6248'; g.lineWidth = 2;
-  for (let row = 0; row < 12; row++) {
-    const y = row * 48;
-    for (let col = -1; col < 10; col++) {
-      const x = col * 64 + (row % 2) * 32;
-      for (let k = 1; k <= 3; k++) {
-        g.beginPath(); g.arc(x, y, k * 10, Math.PI, Math.PI * 2); g.stroke();
-      }
+  // Subtle geometric precision grid + faint keycap corner ticks.
+  g.strokeStyle = 'rgba(125, 249, 255, 0.11)'; g.lineWidth = 1;
+  const step = 64;
+  for (let i = 0; i <= 512; i += step) {
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.stroke();
+    g.beginPath(); g.moveTo(0, i); g.lineTo(512, i); g.stroke();
+  }
+  g.strokeStyle = 'rgba(182, 132, 255, 0.14)'; g.lineWidth = 1.5;
+  for (let y = 8; y < 512; y += step) {
+    for (let x = 8; x < 512; x += step) {
+      g.beginPath(); g.roundRect(x, y, step - 16, step - 16, 8); g.stroke();
     }
   }
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(2, 1.4);
+  map.repeat.set(3, 2);
   map.anisotropy = 4;
 
   const rc = document.createElement('canvas'); rc.width = 256; rc.height = 256;
   const rg = rc.getContext('2d')!;
-  rg.fillStyle = '#4f4f4f'; rg.fillRect(0, 0, 256, 256);
+  rg.fillStyle = '#5c5c5c'; rg.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 256; i += 2) {
-    const v = 58 + ((i * 37) % 36);
+    const v = 72 + ((i * 29) % 28);
     rg.fillStyle = `rgb(${v},${v},${v})`; rg.fillRect(0, i, 256, 1);
   }
   const rough = new THREE.CanvasTexture(rc);
@@ -101,172 +111,116 @@ function makeDeckMaps() {
   return { map, rough };
 }
 
-function makeWoodBump() {
+function makeBrushedBump() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#707070'; g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 180; i++) {
-    const y = (i * 19) % 256;
-    g.strokeStyle = i % 2 ? '#8f8f8f44' : '#3a3a3a44';
-    g.lineWidth = 1.4;
-    g.beginPath(); g.moveTo(0, y);
-    g.bezierCurveTo(85, y + Math.sin(i) * 4, 170, y - Math.cos(i) * 4, 256, y);
-    g.stroke();
+  g.fillStyle = '#7c7c7c'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 256; i++) {
+    const v = 108 + ((i * 53) % 38);
+    g.fillStyle = `rgb(${v},${v},${v})`;
+    g.fillRect(0, i, 256, 1);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }
 
-// Atlas layout inside a single 512x512 canvas per coin bucket (1 draw call per bucket!):
-// - Upper 448x448 centered box (x=32..480, y=0..448): circular coin face padded with solid gold (NO black bleed!)
-// - Bottom strip (x=0..512, y=448..512): crisp milled/reeded gold coin edge!
+// Atlas layout inside a single 512x512 canvas per KeyboardRage coin bucket (1 draw call per bucket!):
+// - Upper 448x448 centered box (x=32..480, y=0..448): crisp procedural KR token padded in rim metal
+// - Bottom strip (x=0..512, y=448..512): crisp milled/reeded metallic coin edge!
 const ATLAS_SIZE = 512;
 const FACE_BOX = 448;
-const FACE_X0 = (ATLAS_SIZE - FACE_BOX) * 0.5;
-const FACE_R_UV = 0.415; // crop safely inside the circular gold rim so zero black corner pixels ever sample
+const FACE_R_UV = 0.415;
 const EDGE_Y0 = 448;
 const EDGE_H = 64;
 
-function buildCoinAtlas(
-  base: HTMLImageElement,
-  kind: 'brass' | 'jade' | 'ruby' | 'koi',
-) {
+function buildCoinAtlas(kind: 'brass' | 'jade' | 'ruby' | 'koi') {
   const albedoC = document.createElement('canvas');
   albedoC.width = albedoC.height = ATLAS_SIZE;
   const g = albedoC.getContext('2d')!;
 
-  // Solid warm minted gold fill everywhere outside the coin artwork (eliminates black rim halos!).
-  const goldRim = kind === 'koi' ? '#d49d39' : '#c98e2d';
-  g.fillStyle = goldRim;
+  const isSilverRim = kind === 'jade';
+  g.fillStyle = isSilverRim ? '#b9cadb' : '#c98e2d';
   g.fillRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
+  drawKrCoinFace(g, ATLAS_SIZE * 0.5, FACE_BOX * 0.5, FACE_BOX * 0.468, kind);
 
-  // Draw coin face into upper centered square, gently clipping inside the outer dark corner margin.
-  g.save();
-  g.beginPath();
-  g.arc(ATLAS_SIZE * 0.5, FACE_BOX * 0.5, FACE_BOX * 0.485, 0, Math.PI * 2);
-  g.clip();
-  g.drawImage(base, FACE_X0, 0, FACE_BOX, FACE_BOX);
-  g.restore();
-
-  // Process face pixels: remove dark outer fringes, softly tame baked white streaks so real PBR
-  // lighting drives reflections cleanly, and tint jade/ruby cloisonne centers inside a gleaming gold rim.
-  const tint: [number, number, number] | null =
-    kind === 'jade' ? [0.10, 0.72, 0.64] :
-    kind === 'ruby' ? [0.78, 0.16, 0.12] : null;
-
-  const img = g.getImageData(FACE_X0, 0, FACE_BOX, FACE_BOX);
-  const d = img.data;
-  const cx = FACE_BOX * 0.5, cy = FACE_BOX * 0.5;
-  for (let y = 0; y < FACE_BOX; y++) {
-    for (let x = 0; x < FACE_BOX; x++) {
-      const idx = (y * FACE_BOX + x) * 4;
-      const rad = Math.hypot((x - cx) / cx, (y - cy) / cy);
-      let r = d[idx], gr = d[idx + 1], b = d[idx + 2];
-      // Replace any residual dark border pixels near edge with warm minted gold.
-      if (rad > 0.92 || (rad > 0.85 && r + gr + b < 110)) {
-        d[idx] = 205; d[idx + 1] = 148; d[idx + 2] = 52;
-        continue;
-      }
-      if (kind !== 'koi') {
-        // Compress overly bright baked diagonal white glare into luminous satin gold (stops double-glare!).
-        const mx = Math.max(r, gr, b);
-        if (mx > 218) {
-          const pull = (mx - 218) * 0.55;
-          r = Math.min(242, r - pull * 0.45);
-          gr = Math.min(212, gr - pull * 0.75);
-          b = Math.min(138, b - pull * 1.35);
-        }
-        if (tint && rad < 0.78) {
-          const lum = (r * 0.34 + gr * 0.52 + b * 0.14) / 255;
-          const sheen = Math.max(0, (lum - 0.68) * 0.45);
-          const mix = rad < 0.71 ? 1 : (0.78 - rad) / 0.07;
-          const tr = Math.min(238, (tint[0] * (0.28 + lum * 0.82) + sheen * 0.85) * 255);
-          const tg = Math.min(238, (tint[1] * (0.28 + lum * 0.82) + sheen * 0.82) * 255);
-          const tb = Math.min(238, (tint[2] * (0.28 + lum * 0.82) + sheen * 0.72) * 255);
-          r = r * (1 - mix) + tr * mix;
-          gr = gr * (1 - mix) + tg * mix;
-          b = b * (1 - mix) + tb * mix;
-        }
-      }
-      d[idx] = r; d[idx + 1] = gr; d[idx + 2] = b;
-    }
-  }
-  g.putImageData(img, FACE_X0, 0);
-
-  // Paint crisp milled/reeded gold coin rim into bottom strip (y = 448..512).
+  // Paint crisp milled/reeded rim into bottom strip.
   const reeds = 72;
   for (let x = 0; x < ATLAS_SIZE; x++) {
     const wave = 0.5 + 0.5 * Math.sin((x / ATLAS_SIZE) * reeds * Math.PI * 2);
-    const rv = Math.round(168 + wave * 68);
-    const gv = Math.round(122 + wave * 56);
-    const bv = Math.round(40 + wave * 28);
-    g.fillStyle = `rgb(${rv},${gv},${bv})`;
+    if (isSilverRim) {
+      const v = Math.round(168 + wave * 64);
+      g.fillStyle = `rgb(${v - 8},${v},${v + 12})`;
+    } else {
+      const rv = Math.round(168 + wave * 68);
+      const gv = Math.round(122 + wave * 56);
+      const bv = Math.round(40 + wave * 28);
+      g.fillStyle = `rgb(${rv},${gv},${bv})`;
+    }
     g.fillRect(x, EDGE_Y0, 1, EDGE_H);
   }
-  // Subtle top/bottom bevel darkening framing the milled edge.
   const edgeShade = g.createLinearGradient(0, EDGE_Y0, 0, ATLAS_SIZE);
-  edgeShade.addColorStop(0, 'rgba(92,56,14,0.35)');
-  edgeShade.addColorStop(0.22, 'rgba(255,232,165,0.12)');
-  edgeShade.addColorStop(0.78, 'rgba(255,232,165,0.08)');
-  edgeShade.addColorStop(1, 'rgba(84,48,10,0.38)');
+  edgeShade.addColorStop(0, isSilverRim ? 'rgba(30,44,62,0.34)' : 'rgba(92,56,14,0.35)');
+  edgeShade.addColorStop(0.22, 'rgba(255,255,255,0.14)');
+  edgeShade.addColorStop(0.78, 'rgba(255,255,255,0.10)');
+  edgeShade.addColorStop(1, isSilverRim ? 'rgba(24,36,52,0.38)' : 'rgba(84,48,10,0.38)');
   g.fillStyle = edgeShade;
   g.fillRect(0, EDGE_Y0, ATLAS_SIZE, EDGE_H);
 
-  // Build paired linear Roughness (G) & Metalness (B) maps so gold rims gleam smoothly
-  // while enamel centers stay rich and ZERO mirror-strobe occurs on moving coins.
+  // Bake exact stamped heightmap -> separable Gaussian soften -> Sobel tangent normal map + cavity AO!
+  const hC = document.createElement('canvas'); hC.width = hC.height = ATLAS_SIZE;
+  const hg = hC.getContext('2d')!;
+  hg.fillStyle = '#686868'; hg.fillRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
+  drawKrCoinHeight(hg, ATLAS_SIZE * 0.5, FACE_BOX * 0.5, FACE_BOX * 0.468, kind);
+  const rawH = hg.getImageData(0, 0, ATLAS_SIZE, EDGE_Y0).data;
+  const w = ATLAS_SIZE, hh = EDGE_Y0;
+  const src = new Float32Array(w * hh);
+  for (let i = 0; i < w * hh; i++) src[i] = rawH[i * 4] / 255;
+
+  // Separable [1,2,1]/4 soften turns razor pixels into smooth minted die chamfers (zero mip shimmer!).
+  const tmpH = new Float32Array(w * hh);
+  const hMap = new Float32Array(w * hh);
+  for (let y = 0; y < hh; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const l = src[row + (x > 0 ? x - 1 : x)];
+      const m = src[row + x];
+      const r = src[row + (x < w - 1 ? x + 1 : x)];
+      tmpH[row + x] = (l + m * 2 + r) * 0.25;
+    }
+  }
+  for (let y = 0; y < hh; y++) {
+    const y0 = (y > 0 ? y - 1 : y) * w, y1 = y * w, y2 = (y < hh - 1 ? y + 1 : y) * w;
+    for (let x = 0; x < w; x++) {
+      hMap[y1 + x] = (tmpH[y0 + x] + tmpH[y1 + x] * 2 + tmpH[y2 + x]) * 0.25;
+    }
+  }
+
+  // Apply subtle baked crevice cavity AO directly into albedo (zero extra UV2/shader pass!).
+  const aImg = g.getImageData(0, 0, w, hh);
+  const ad = aImg.data;
   const roughC = document.createElement('canvas'); roughC.width = roughC.height = ATLAS_SIZE;
   const metalC = document.createElement('canvas'); metalC.width = metalC.height = ATLAS_SIZE;
+  const normC = document.createElement('canvas'); normC.width = normC.height = ATLAS_SIZE;
   const rg = roughC.getContext('2d')!;
   const mg = metalC.getContext('2d')!;
+  const ng = normC.getContext('2d')!;
   const rImg = rg.createImageData(ATLAS_SIZE, ATLAS_SIZE);
   const mImg = mg.createImageData(ATLAS_SIZE, ATLAS_SIZE);
-  const rd = rImg.data, md = mImg.data;
+  const nImg = ng.createImageData(ATLAS_SIZE, ATLAS_SIZE);
+  const rd = rImg.data, md = mImg.data, nd = nImg.data;
+
+  const sobelStrength = kind === 'jade' || kind === 'ruby' ? 2.1 : 2.8;
   for (let y = 0; y < ATLAS_SIZE; y++) {
     for (let x = 0; x < ATLAS_SIZE; x++) {
       const o = (y * ATLAS_SIZE + x) * 4;
       if (y >= EDGE_Y0) {
         const wave = 0.5 + 0.5 * Math.sin((x / ATLAS_SIZE) * reeds * Math.PI * 2);
-        const rv = Math.round((0.30 + (1 - wave) * 0.14) * 255);
-        const mv = Math.round(0.86 * 255);
+        const rv = Math.round((0.26 + (1 - wave) * 0.14) * 255);
+        const mv = Math.round(0.89 * 255);
         rd[o] = rd[o + 1] = rd[o + 2] = rv; rd[o + 3] = 255;
         md[o] = md[o + 1] = md[o + 2] = mv; md[o + 3] = 255;
-        continue;
-      }
-      const rad = Math.hypot((x - ATLAS_SIZE * 0.5) / (FACE_BOX * 0.5), (y - FACE_BOX * 0.5) / (FACE_BOX * 0.5));
-      let rough = 0.34, metal = 0.85;
-      if (kind === 'koi') {
-        if (rad < 0.82) { rough = 0.25; metal = 0.08; } // glossy glazed koi enamel
-        else { rough = 0.29; metal = 0.88; }            // gleaming gold bezel
-      } else if (kind === 'jade' || kind === 'ruby') {
-        if (rad < 0.72) { rough = 0.28; metal = 0.22; } // rich cloisonne jewel enamel
-        else { rough = 0.31; metal = 0.87; }            // gold outer coin rim
-      } else {
-        // Satin brass minted coin: raised rim slightly smoother than recessed field (NO harsh mirror!).
-        rough = rad > 0.76 ? 0.30 : 0.39;
-        metal = 0.84;
-      }
-      const rv = Math.round(rough * 255);
-      const mv = Math.round(metal * 255);
-      rd[o] = rd[o + 1] = rd[o + 2] = rv; rd[o + 3] = 255;
-      md[o] = md[o + 1] = md[o + 2] = mv; md[o + 3] = 255;
-    }
-  }
-  rg.putImageData(rImg, 0, 0);
-  mg.putImageData(mImg, 0, 0);
-
-  // Build clean, mip-friendly procedural normal map (no noisy raw dFdx/dFdy bump shimmer,
-  // and NO ghost sakura petals on Koi medallions!).
-  const normC = document.createElement('canvas'); normC.width = normC.height = ATLAS_SIZE;
-  const ng = normC.getContext('2d')!;
-  const nImg = ng.createImageData(ATLAS_SIZE, ATLAS_SIZE);
-  const nd = nImg.data;
-  for (let y = 0; y < ATLAS_SIZE; y++) {
-    for (let x = 0; x < ATLAS_SIZE; x++) {
-      const o = (y * ATLAS_SIZE + x) * 4;
-      if (y >= EDGE_Y0) {
-        // Vertical milled reeding normals along the rim strip.
-        const slope = Math.cos((x / ATLAS_SIZE) * reeds * Math.PI * 2) * 0.42;
+        const slope = Math.cos((x / ATLAS_SIZE) * reeds * Math.PI * 2) * 0.46;
         const nx = Math.max(-1, Math.min(1, slope));
         const nz = Math.sqrt(Math.max(0.01, 1 - nx * nx));
         nd[o] = Math.round((nx * 0.5 + 0.5) * 255);
@@ -275,29 +229,51 @@ function buildCoinAtlas(
         nd[o + 3] = 255;
         continue;
       }
-      const dx = (x - ATLAS_SIZE * 0.5) / (FACE_BOX * 0.5);
-      const dy = (y - FACE_BOX * 0.5) / (FACE_BOX * 0.5);
-      const rad = Math.hypot(dx, dy);
-      let nx = 0, ny = 0;
-      if (rad > 0.001) {
-        // Smooth raised coined rim profile (inner step around 0.78..0.84 for stamped look).
-        const rimSlope =
-          (Math.exp(-(((rad - 0.80) / 0.032) ** 2)) * 0.36) -
-          (Math.exp(-(((rad - 0.89) / 0.032) ** 2)) * 0.28);
-        // Gentle concentric pressed ring detail (no harsh high-frequency flicker!).
-        const fieldRing = kind !== 'koi' && rad > 0.18 && rad < 0.74
-          ? Math.sin((rad - 0.18) * 18) * 0.035 : 0;
-        const s = rimSlope + fieldRing;
-        nx = (dx / rad) * s;
-        ny = (dy / rad) * s;
-      }
-      const nz = Math.sqrt(Math.max(0.1, 1 - nx * nx - ny * ny));
+      const xm = x > 0 ? x - 1 : x, xp = x < w - 1 ? x + 1 : x;
+      const ym = y > 0 ? y - 1 : y, yp = y < hh - 1 ? y + 1 : y;
+      const tl = hMap[ym * w + xm], tc = hMap[ym * w + x], tr = hMap[ym * w + xp];
+      const ml = hMap[y * w + xm], mc = hMap[y * w + x], mr = hMap[y * w + xp];
+      const bl = hMap[yp * w + xm], bc = hMap[yp * w + x], br = hMap[yp * w + xp];
+
+      // True Sobel tangent-space normal.
+      const gx = (tr + 2 * mr + br - (tl + 2 * ml + bl)) * sobelStrength;
+      const gy = (bl + 2 * bc + br - (tl + 2 * tc + tr)) * sobelStrength;
+      const invLen = 1 / Math.sqrt(gx * gx + gy * gy + 1);
+      const nx = -gx * invLen, ny = gy * invLen, nz = invLen;
       nd[o] = Math.round((nx * 0.5 + 0.5) * 255);
-      nd[o + 1] = Math.round((-ny * 0.5 + 0.5) * 255);
+      nd[o + 1] = Math.round((ny * 0.5 + 0.5) * 255);
       nd[o + 2] = Math.round((nz * 0.5 + 0.5) * 255);
       nd[o + 3] = 255;
+
+      // Subtle crevice AO around stamped letter edges & rim groove.
+      const localAvg = (tl + tc + tr + ml + mr + bl + bc + br) * 0.125;
+      const cavity = Math.max(0.76, Math.min(1.04, 1 - (localAvg - mc) * 1.45));
+      ad[o] = Math.min(255, Math.round(ad[o] * cavity));
+      ad[o + 1] = Math.min(255, Math.round(ad[o + 1] * cavity));
+      ad[o + 2] = Math.min(255, Math.round(ad[o + 2] * cavity));
+
+      // Height-driven micro-roughness: polished raised crests (~0.21-0.25) vs satin field (~0.37-0.43)!
+      const rad = Math.hypot((x - ATLAS_SIZE * 0.5) / (FACE_BOX * 0.468), (y - FACE_BOX * 0.5) / (FACE_BOX * 0.468));
+      let rough = 0.40 - mc * 0.18, metal = 0.86;
+      if (kind === 'koi') {
+        if (rad < 0.78) { rough = 0.22 - mc * 0.04; metal = mc > 0.75 ? 0.86 : 0.14; }
+        else { rough = 0.24; metal = 0.90; }
+      } else if (kind === 'jade' || kind === 'ruby') {
+        if (rad < 0.78) { rough = 0.23 - mc * 0.04; metal = mc > 0.75 ? 0.62 : 0.22; }
+        else { rough = 0.25; metal = 0.90; }
+      } else {
+        rough = Math.max(0.22, Math.min(0.43, 0.44 - mc * 0.21));
+        metal = 0.86;
+      }
+      const rv = Math.round(rough * 255);
+      const mv = Math.round(metal * 255);
+      rd[o] = rd[o + 1] = rd[o + 2] = rv; rd[o + 3] = 255;
+      md[o] = md[o + 1] = md[o + 2] = mv; md[o + 3] = 255;
     }
   }
+  g.putImageData(aImg, 0, 0);
+  rg.putImageData(rImg, 0, 0);
+  mg.putImageData(mImg, 0, 0);
   ng.putImageData(nImg, 0, 0);
 
   const setup = (c: HTMLCanvasElement, srgb: boolean) => {
@@ -318,19 +294,21 @@ function buildCoinAtlas(
   };
 }
 
-// Custom split-normal coined cylinder geometry:
-// - Flat stamped top/bottom caps have pure (0, ±1, 0) normals (kills warped dome glare & shadow acne!)
-// - Separate crisp 45-degree chamfer bevel rings catch authentic gold rim highlights
-// - Separate radial milled side strip maps cleanly onto the dedicated gold reeded rim atlas band!
+// High-detail 32-facet coined cylinder with a REAL physical recessed stamped inner field
+// + raised outer collar rim + crisp 45° chamfer bevels + dedicated radial milled side band!
+// (PhysX keeps 12-facet convex hulls -> 0 ms physics cost!)
 function buildCoinGeometry() {
-  const N = JP_MEDAL.facets;
+  const N = 32;
   const h = JP_THICK * 0.5;
   const b = JP_MEDAL.bevel;
   const r = JP_RADIUS;
   const ri = r - b;
   const hy = h - b;
+  const rCollar = r * 0.81;
+  const rField = r * 0.77;
+  const hField = h - 0.0052;
   const uvCx = 0.5;
-  const uvCy = 1 - (FACE_BOX * 0.5) / ATLAS_SIZE; // 0.5625 (canvas y down -> WebGL v up)
+  const uvCy = 1 - (FACE_BOX * 0.5) / ATLAS_SIZE;
   const vEdgeTop = EDGE_H / ATLAS_SIZE - 0.008;
   const vEdgeBot = 0.008;
   const invSqrt2 = Math.SQRT1_2;
@@ -355,27 +333,81 @@ function buildCoinGeometry() {
     cosT.push(Math.cos(a)); sinT.push(Math.sin(a));
   }
 
-  // 1. Top flat cap (normal = 0, +1, 0).
-  const topCenter = pushVert(0, h, 0, 0, 1, 0, uvCx, uvCy);
-  const topRing: number[] = [];
+  // 1a. Top recessed flat field (0 -> rField at +hField).
+  const topCenter = pushVert(0, hField, 0, 0, 1, 0, uvCx, uvCy);
+  const topField: number[] = [];
   for (let i = 0; i <= N; i++) {
-    const x = ri * cosT[i], z = ri * sinT[i];
+    const x = rField * cosT[i], z = rField * sinT[i];
     const [u, v] = faceUV(x, z);
-    topRing.push(pushVert(x, h, z, 0, 1, 0, u, v));
+    topField.push(pushVert(x, hField, z, 0, 1, 0, u, v));
   }
-  for (let i = 0; i < N; i++) idx.push(topCenter, topRing[i + 1], topRing[i]);
+  for (let i = 0; i < N; i++) idx.push(topCenter, topField[i + 1], topField[i]);
 
-  // 2. Bottom flat cap (normal = 0, -1, 0).
-  const botCenter = pushVert(0, -h, 0, 0, -1, 0, uvCx, uvCy);
-  const botRing: number[] = [];
+  // 1b. Top inner collar step (catches crisp angled highlight around the stamped field!).
+  const tcIn: number[] = [], tcOut: number[] = [];
   for (let i = 0; i <= N; i++) {
-    const x = ri * cosT[i], z = ri * sinT[i];
-    const [u, v] = faceUV(x, z);
-    botRing.push(pushVert(x, -h, z, 0, -1, 0, u, v));
+    const c = cosT[i], s = sinT[i];
+    const nx = -c * invSqrt2, ny = invSqrt2, nz = -s * invSqrt2;
+    const [uA, vA] = faceUV(rCollar * c, rCollar * s);
+    const [uB, vB] = faceUV(rField * c, rField * s);
+    tcOut.push(pushVert(rCollar * c, h, rCollar * s, nx, ny, nz, uA, vA));
+    tcIn.push(pushVert(rField * c, hField, rField * s, nx, ny, nz, uB, vB));
   }
-  for (let i = 0; i < N; i++) idx.push(botCenter, botRing[i], botRing[i + 1]);
+  for (let i = 0; i < N; i++) {
+    idx.push(tcOut[i], tcIn[i + 1], tcOut[i + 1], tcOut[i], tcIn[i], tcIn[i + 1]);
+  }
 
-  // 3. Top chamfer bevel ring (crisp 45° outward-upward normal, non-degenerate UV range).
+  // 1c. Top raised outer flat collar rim (rCollar -> ri at +h).
+  const trIn: number[] = [], trOut: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const c = cosT[i], s = sinT[i];
+    const [uA, vA] = faceUV(rCollar * c, rCollar * s);
+    const [uB, vB] = faceUV(ri * c, ri * s);
+    trIn.push(pushVert(rCollar * c, h, rCollar * s, 0, 1, 0, uA, vA));
+    trOut.push(pushVert(ri * c, h, ri * s, 0, 1, 0, uB, vB));
+  }
+  for (let i = 0; i < N; i++) {
+    idx.push(trIn[i], trOut[i + 1], trOut[i], trIn[i], trIn[i + 1], trOut[i + 1]);
+  }
+
+  // 2a. Bottom recessed flat field (0 -> rField at -hField).
+  const botCenter = pushVert(0, -hField, 0, 0, -1, 0, uvCx, uvCy);
+  const botField: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const x = rField * cosT[i], z = rField * sinT[i];
+    const [u, v] = faceUV(x, z);
+    botField.push(pushVert(x, -hField, z, 0, -1, 0, u, v));
+  }
+  for (let i = 0; i < N; i++) idx.push(botCenter, botField[i], botField[i + 1]);
+
+  // 2b. Bottom raised outer flat collar rim (rCollar -> ri at -h).
+  const brIn: number[] = [], brOut: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const c = cosT[i], s = sinT[i];
+    const [uA, vA] = faceUV(rCollar * c, rCollar * s);
+    const [uB, vB] = faceUV(ri * c, ri * s);
+    brIn.push(pushVert(rCollar * c, -h, rCollar * s, 0, -1, 0, uA, vA));
+    brOut.push(pushVert(ri * c, -h, ri * s, 0, -1, 0, uB, vB));
+  }
+  for (let i = 0; i < N; i++) {
+    idx.push(brIn[i], brOut[i], brOut[i + 1], brIn[i], brOut[i + 1], brIn[i + 1]);
+  }
+
+  // 2c. Bottom inner collar step.
+  const bcIn: number[] = [], bcOut: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const c = cosT[i], s = sinT[i];
+    const nx = -c * invSqrt2, ny = -invSqrt2, nz = -s * invSqrt2;
+    const [uA, vA] = faceUV(rCollar * c, rCollar * s);
+    const [uB, vB] = faceUV(rField * c, rField * s);
+    bcOut.push(pushVert(rCollar * c, -h, rCollar * s, nx, ny, nz, uA, vA));
+    bcIn.push(pushVert(rField * c, -hField, rField * s, nx, ny, nz, uB, vB));
+  }
+  for (let i = 0; i < N; i++) {
+    idx.push(bcOut[i], bcOut[i + 1], bcIn[i + 1], bcOut[i], bcIn[i + 1], bcIn[i]);
+  }
+
+  // 3. Top outer chamfer bevel ring (non-degenerate UV range).
   const vBevelTopA = vEdgeTop;
   const vBevelTopB = vEdgeTop - 0.014;
   const vBevelBotA = vEdgeBot + 0.014;
@@ -392,7 +424,7 @@ function buildCoinGeometry() {
     idx.push(tbA[i], tbA[i + 1], tbB[i + 1], tbA[i], tbB[i + 1], tbB[i]);
   }
 
-  // 4. Vertical milled side rim (pure radial normal, wraps gold reeding seamlessly).
+  // 4. Vertical milled side rim (pure radial normal, wraps reeding seamlessly).
   const sT: number[] = [], sB: number[] = [];
   for (let i = 0; i <= N; i++) {
     const c = cosT[i], s = sinT[i];
@@ -404,7 +436,7 @@ function buildCoinGeometry() {
     idx.push(sT[i], sT[i + 1], sB[i + 1], sT[i], sB[i + 1], sB[i]);
   }
 
-  // 5. Bottom chamfer bevel ring (crisp 45° outward-downward normal, non-degenerate UV range).
+  // 5. Bottom outer chamfer bevel ring.
   const bbA: number[] = [], bbB: number[] = [];
   for (let i = 0; i <= N; i++) {
     const c = cosT[i], s = sinT[i];
@@ -433,17 +465,17 @@ type Spark = {
 };
 
 const MAX_SPARKS = 140;
-const MAX_PER_BUCKET = 2100;
-const COL_WIN_A = new THREE.Color('#55ffd9');
-const COL_WIN_B = new THREE.Color('#ffe066');
-const COL_CHUTE_A = new THREE.Color('#38ffcf');
-const COL_CHUTE_B = new THREE.Color('#ffe470');
-const COL_HOPPER_A = new THREE.Color('#14cda9');
-const COL_HOPPER_B = new THREE.Color('#68ffe0');
-const COL_BULB_WIN_A = new THREE.Color('#5affde');
-const COL_BULB_WIN_B = new THREE.Color('#ffea80');
-const COL_BULB_IDLE_A = new THREE.Color('#fff4b8');
-const COL_BULB_IDLE_B = new THREE.Color('#d68328');
+const MAX_PER_BUCKET = 1200;
+const COL_WIN_A = new THREE.Color('#4dffb5');
+const COL_WIN_B = new THREE.Color('#7df9ff');
+const COL_CHUTE_A = new THREE.Color('#4dffb5');
+const COL_CHUTE_B = new THREE.Color('#b684ff');
+const COL_HOPPER_A = new THREE.Color('#19e3b5');
+const COL_HOPPER_B = new THREE.Color('#7df9ff');
+const COL_BULB_WIN_A = new THREE.Color('#4dffb5');
+const COL_BULB_WIN_B = new THREE.Color('#e8ffff');
+const COL_BULB_IDLE_A = new THREE.Color('#7df9ff');
+const COL_BULB_IDLE_B = new THREE.Color('#b684ff');
 
 export class JackpotStage {
   readonly scene = new THREE.Scene();
@@ -476,16 +508,16 @@ export class JackpotStage {
   private time = 0;
   private disposables: { dispose(): void }[] = [];
 
-  constructor(renderer: THREE.WebGLRenderer, art: Art) {
+  constructor(renderer: THREE.WebGLRenderer) {
     this.envRT = buildArcadeEnv(renderer);
     this.scene.environment = this.envRT.texture;
     this.disposables.push(this.envRT);
 
-    // Full-screen twilight koi lake background painted into the 3D scene behind the cabinet.
-    this.bgWide = new THREE.Texture(art.lake);
+    // Pure KeyboardRage obsidian cyber-void stage backdrop (zero fish!).
+    this.bgWide = new THREE.CanvasTexture(krBackdropCanvas(false));
     this.bgWide.colorSpace = THREE.SRGBColorSpace;
     this.bgWide.needsUpdate = true;
-    this.bgTall = new THREE.Texture(art.tall);
+    this.bgTall = new THREE.CanvasTexture(krBackdropCanvas(true));
     this.bgTall.colorSpace = THREE.SRGBColorSpace;
     this.bgTall.needsUpdate = true;
     this.bgMat = new THREE.MeshBasicMaterial({ map: this.bgWide, depthWrite: false, depthTest: false, toneMapped: false });
@@ -494,12 +526,11 @@ export class JackpotStage {
     this.scene.add(this.bgMesh);
     this.disposables.push(this.bgWide, this.bgTall, this.bgMat, this.bgMesh.geometry);
 
-    // Balanced arcade cabinet lighting rig: warm hemisphere fill + sharp-but-gentle key shadow
-    // + soft lateral brass strip fills + elevated slot bounce (no blinding dead-center hotspot!).
-    const hemi = new THREE.HemisphereLight('#e8f1f8', '#7c4c26', 1.15);
+    // Balanced KeyboardRage studio lighting: crisp neutral key + cool cyan/violet rim + warm gold fills.
+    const hemi = new THREE.HemisphereLight('#dceeff', '#463352', 1.18);
     this.scene.add(hemi);
 
-    const key = new THREE.DirectionalLight('#ffefd6', 1.85);
+    const key = new THREE.DirectionalLight('#fff5e6', 1.85);
     key.position.set(-9.5, 22, 13.5);
     key.target.position.set(0, 0.3, 6.2);
     this.scene.add(key.target);
@@ -513,55 +544,53 @@ export class JackpotStage {
     key.shadow.normalBias = 0.022;
     this.scene.add(key);
 
-    const rim = new THREE.DirectionalLight('#64d4e0', 0.52);
+    const rim = new THREE.DirectionalLight('#b684ff', 0.62);
     rim.position.set(11, 9, -12);
     this.scene.add(rim);
 
-    // Elevated wide warm slot glow (replaces harsh low center sunball).
-    this.slotLight = new THREE.PointLight('#ffd082', 9, 36, 1.35);
+    this.slotLight = new THREE.PointLight('#a9e8ff', 9, 36, 1.35);
     this.slotLight.position.set(0, 9.6, 2.4);
     this.scene.add(this.slotLight);
 
-    // Gentle warm cabinet rail bounce lights illuminating left & right stacks evenly.
     for (const s of [-1, 1]) {
-      const stripFill = new THREE.PointLight('#ffd594', 5.5, 22, 1.5);
+      const stripFill = new THREE.PointLight(s < 0 ? '#9ef5ff' : '#d2b0ff', 5.2, 22, 1.5);
       stripFill.position.set(s * 9.6, 4.4, 8.6);
       this.scene.add(stripFill);
     }
 
-    this.hopperLight = new THREE.PointLight('#1ce6bd', 13, 14, 1.6);
+    this.hopperLight = new THREE.PointLight('#4dffb5', 13, 14, 1.6);
     this.hopperLight.position.set(0, 0.3, JP_LOWER_EDGE + 0.45);
     this.scene.add(this.hopperLight);
 
     for (const s of [-1, 1]) {
-      const redLight = new THREE.PointLight('#d92c1e', 4.5, 7.5, 1.8);
+      const redLight = new THREE.PointLight('#ff4d6d', 4.5, 7.5, 1.8);
       redLight.position.set(s * (JP_HALF_W - 0.6), 0.15, JP_LOWER_EDGE - 0.4);
       this.scene.add(redLight);
     }
 
-    // Shared PBR materials for the cabinet hardware.
+    // Shared anodized carbon & brushed titanium PBR materials.
     const deckMaps = makeDeckMaps();
-    const woodBump = makeWoodBump();
+    const metalBump = makeBrushedBump();
     const deckMat = new THREE.MeshStandardMaterial({
-      map: deckMaps.map, roughnessMap: deckMaps.rough, metalness: 0.48, roughness: 0.30,
+      map: deckMaps.map, roughnessMap: deckMaps.rough, metalness: 0.56, roughness: 0.32,
     });
     const lacquerMat = new THREE.MeshPhysicalMaterial({
-      color: '#6b1109', roughness: 0.22, metalness: 0.18,
-      clearcoat: 0.92, clearcoatRoughness: 0.14, bumpMap: woodBump, bumpScale: 0.03,
+      color: '#111624', roughness: 0.30, metalness: 0.72,
+      clearcoat: 0.65, clearcoatRoughness: 0.18, bumpMap: metalBump, bumpScale: 0.015,
     });
     const brassMat = new THREE.MeshStandardMaterial({
-      color: '#f5be54', metalness: 0.96, roughness: 0.22,
+      color: '#c9d6e8', metalness: 0.92, roughness: 0.24,
     });
     const darkBrassMat = new THREE.MeshStandardMaterial({
-      color: '#8f5920', metalness: 0.90, roughness: 0.32,
+      color: '#394459', metalness: 0.85, roughness: 0.30,
     });
     const glassMat = new THREE.MeshPhysicalMaterial({
-      color: '#9ee8ff', transparent: true, opacity: 0.14, roughness: 0.06, metalness: 0.08,
+      color: '#7df9ff', transparent: true, opacity: 0.12, roughness: 0.06, metalness: 0.10,
       depthWrite: false,
     });
-    this.hopperGlowMat = new THREE.MeshBasicMaterial({ color: '#1ff0c4', toneMapped: false });
-    this.chuteGlowMat = new THREE.MeshBasicMaterial({ color: '#ffb94d', toneMapped: false });
-    this.disposables.push(deckMaps.map, deckMaps.rough, woodBump, deckMat, lacquerMat, brassMat, darkBrassMat, glassMat, this.hopperGlowMat, this.chuteGlowMat);
+    this.hopperGlowMat = new THREE.MeshBasicMaterial({ color: '#4dffb5', toneMapped: false });
+    this.chuteGlowMat = new THREE.MeshBasicMaterial({ color: '#7df9ff', toneMapped: false });
+    this.disposables.push(deckMaps.map, deckMaps.rough, metalBump, deckMat, lacquerMat, brassMat, darkBrassMat, glassMat, this.hopperGlowMat, this.chuteGlowMat);
 
     // 1. Fixed LOWER playfield deck (top surface EXACTLY at y = 0.000).
     const lowerMesh = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH, 0.72, JP_LOWER_EDGE), deckMat);
@@ -574,6 +603,17 @@ export class JackpotStage {
     lipTrim.position.set(0, -0.07, JP_LOWER_EDGE + 0.02);
     this.scene.add(lipTrim);
 
+    // Physical sloped brushed-titanium retaining lip ("butée") synced 1:1 with PhysX JP_BUMPER!
+    const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH, JP_BUMPER.hy * 2, JP_BUMPER.hz * 2), brassMat);
+    frontBumper.position.set(0, JP_BUMPER.y, JP_BUMPER.z);
+    frontBumper.rotation.x = -JP_BUMPER.tilt;
+    frontBumper.castShadow = true;
+    frontBumper.receiveShadow = true;
+    this.scene.add(frontBumper);
+    const bumperEdge = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH + 0.04, 0.024, 0.045), this.hopperGlowMat);
+    bumperEdge.position.set(0, JP_BUMPER.y + JP_BUMPER.hy * Math.cos(JP_BUMPER.tilt) + JP_BUMPER.hz * Math.sin(JP_BUMPER.tilt), JP_LOWER_EDGE + 0.01);
+    this.scene.add(bumperEdge);
+
     // 2. Front FUNNEL Apron: generous central glowing JADE hopper + sleek compact dark-ruby corner slots!
     const apronH = 1.65, apronZ = JP_LOWER_EDGE + 0.75;
     const wellBack = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH + 1.8, apronH + 0.8, 0.4), lacquerMat);
@@ -582,7 +622,7 @@ export class JackpotStage {
 
     const centerHopper = new THREE.Mesh(
       new THREE.BoxGeometry(JP_WIDTH * 0.64, apronH, 0.18),
-      new THREE.MeshStandardMaterial({ color: '#05443d', emissive: '#05473e', emissiveIntensity: 0.65, roughness: 0.25, metalness: 0.35 }),
+      new THREE.MeshStandardMaterial({ color: '#06332c', emissive: '#0c5244', emissiveIntensity: 0.7, roughness: 0.25, metalness: 0.4 }),
     );
     centerHopper.position.set(0, -apronH * 0.52, apronZ + 0.22);
     this.scene.add(centerHopper);
@@ -591,18 +631,17 @@ export class JackpotStage {
     jadeStrip.position.set(0, -0.22, apronZ - 0.12);
     this.scene.add(jadeStrip);
 
-    // Narrow moody ruby corner house drains flanking the hopper (much smaller than old 66% red bars!).
+    // Sleek compact hot-crimson corner house drains matching KeyboardRage --danger (#ff4d6d).
     for (const s of [-1, 1]) {
       const pocket = new THREE.Mesh(
         new THREE.BoxGeometry(3.2, apronH, 0.18),
-        new THREE.MeshStandardMaterial({ color: '#3b0b09', emissive: '#5a100c', emissiveIntensity: 0.55, roughness: 0.32, metalness: 0.25 }),
+        new THREE.MeshStandardMaterial({ color: '#2b0915', emissive: '#591128', emissiveIntensity: 0.6, roughness: 0.30, metalness: 0.35 }),
       );
       pocket.position.set(s * (JP_HALF_W - 1.55), -apronH * 0.52, apronZ + 0.22);
       this.scene.add(pocket);
-      // Recessed outer side drain channel running beside the lower deck past z = JP_SIDE_OPEN_Z.
       const trough = new THREE.Mesh(
         new THREE.BoxGeometry(0.95, 0.35, JP_LOWER_EDGE - JP_SIDE_OPEN_Z + 0.5),
-        new THREE.MeshStandardMaterial({ color: '#2b0907', emissive: '#4d0e0a', emissiveIntensity: 0.35, roughness: 0.35 }),
+        new THREE.MeshStandardMaterial({ color: '#1f0710', emissive: '#470e21', emissiveIntensity: 0.4, roughness: 0.35 }),
       );
       trough.position.set(s * (JP_HALF_W + 0.52), -0.45, (JP_SIDE_OPEN_Z + JP_LOWER_EDGE) * 0.5);
       this.scene.add(trough);
@@ -652,13 +691,19 @@ export class JackpotStage {
     headboard.receiveShadow = true;
     this.scene.add(headboard);
 
-    const chuteFrame = new THREE.Mesh(new THREE.BoxGeometry(11.6, 1.35, 0.52), brassMat);
-    chuteFrame.position.set(0, JP_UPPER_Y + 2.15, 0.04);
+    // Wide top payout chute matching the full 13.0-unit vertical drop corridor (+ angled titanium lip).
+    const chuteFrame = new THREE.Mesh(new THREE.BoxGeometry(15.2, 1.35, 0.56), brassMat);
+    chuteFrame.position.set(0, JP_UPPER_Y + 2.15, 0.06);
     this.scene.add(chuteFrame);
 
-    const chuteOpening = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.92, 0.42), this.chuteGlowMat);
-    chuteOpening.position.set(0, JP_UPPER_Y + 2.12, 0.12);
+    const chuteOpening = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.92, 0.44), this.chuteGlowMat);
+    chuteOpening.position.set(0, JP_UPPER_Y + 2.12, 0.14);
     this.scene.add(chuteOpening);
+
+    const chuteLip = new THREE.Mesh(new THREE.BoxGeometry(14.6, 0.10, 0.72), darkBrassMat);
+    chuteLip.position.set(0, JP_UPPER_Y + 1.62, 0.34);
+    chuteLip.rotation.x = 0.28;
+    this.scene.add(chuteLip);
 
     // 6. Side Lacquered Rails + Translucent Glass Guard Walls!
     for (const s of [-1, 1]) {
@@ -697,28 +742,37 @@ export class JackpotStage {
     this.scene.add(this.bulbMesh);
     this.disposables.push(bulbGeo, bulbMat);
 
-    // 7. Real PBR Instanced Coin Buckets (Brass 1, Jade 3, Ruby 5, Koi 25) sharing 1 split-normal coined mesh!
+    // 7. Real PBR Instanced KeyboardRage Token Buckets with Sobel relief, enamel clearcoat,
+    //    and per-coin patina + pile-depth AO via instanceColor!
     this.coinGeo = buildCoinGeometry();
     this.disposables.push(this.coinGeo);
-    const defs: [HTMLImageElement, 'brass' | 'jade' | 'ruby' | 'koi'][] = [
-      [art.sakura, 'brass'],
-      [art.sakura, 'jade'],
-      [art.sakura, 'ruby'],
-      [art.prize, 'koi'],
-    ];
-    for (const [img, kind] of defs) {
-      const maps = buildCoinAtlas(img, kind);
+    const defs: ('brass' | 'jade' | 'ruby' | 'koi')[] = ['brass', 'jade', 'ruby', 'koi'];
+    for (const kind of defs) {
+      const maps = buildCoinAtlas(kind);
       this.disposables.push(maps.map, maps.roughnessMap, maps.metalnessMap, maps.normalMap);
-      const mat = new THREE.MeshStandardMaterial({
-        map: maps.map,
-        roughnessMap: maps.roughnessMap,
-        metalnessMap: maps.metalnessMap,
-        normalMap: maps.normalMap,
-        normalScale: new THREE.Vector2(kind === 'koi' ? 0.22 : 0.34, kind === 'koi' ? 0.22 : 0.34),
-        metalness: 1.0,
-        roughness: 1.0,
-        envMapIntensity: 1.05,
-      });
+      const mat = kind === 'brass'
+        ? new THREE.MeshStandardMaterial({
+            map: maps.map,
+            roughnessMap: maps.roughnessMap,
+            metalnessMap: maps.metalnessMap,
+            normalMap: maps.normalMap,
+            normalScale: new THREE.Vector2(0.85, 0.85),
+            metalness: 1.0,
+            roughness: 1.0,
+            envMapIntensity: 1.15,
+          })
+        : new THREE.MeshPhysicalMaterial({
+            map: maps.map,
+            roughnessMap: maps.roughnessMap,
+            metalnessMap: maps.metalnessMap,
+            normalMap: maps.normalMap,
+            normalScale: new THREE.Vector2(0.70, 0.70),
+            metalness: 1.0,
+            roughness: 1.0,
+            clearcoat: 0.78,
+            clearcoatRoughness: 0.14,
+            envMapIntensity: 1.18,
+          });
       const mesh = new THREE.InstancedMesh(this.coinGeo, mat, MAX_PER_BUCKET);
       mesh.count = 0;
       mesh.castShadow = true;
@@ -751,8 +805,8 @@ export class JackpotStage {
         vy: up * (0.4 + Math.random() * 0.8),
         vz: (Math.random() - 0.35) * spread * 1.4,
         life: 0,
-        maxLife: 0.38 + Math.random() * 0.42,
-        size: 0.55 + Math.random() * 0.85,
+        maxLife: 0.30 + Math.random() * 0.30,
+        size: 0.34 + Math.random() * 0.44,
         color: new THREE.Color(colorHex),
       });
     }
@@ -786,7 +840,7 @@ export class JackpotStage {
     this.bgMesh.scale.set(wVis * 1.05, hVis * 1.05, 1);
   }
 
-  sync(dt: number, table: JackpotTable, slots: JackpotSlots, reduced: boolean) {
+  sync(dt: number, table: JackpotTable, slots: JackpotSlots, reduced: boolean, onEvent?: (ev: CoinEvent) => void) {
     if (!reduced) this.time += dt;
     this.upperDeck.position.z = table.upperFace;
 
@@ -809,14 +863,14 @@ export class JackpotStage {
       this.chuteGlowMat.color.copy(COL_CHUTE_A).lerp(COL_CHUTE_B, 0.5 * pulse);
       this.hopperLight.intensity = 13 + win * 9;
     } else {
-      this.slotLight.color.setHex(0xffd082);
+      this.slotLight.color.setHex(0xa9e8ff);
       this.slotLight.intensity = 9;
-      this.chuteGlowMat.color.setHex(0xffb94d);
+      this.chuteGlowMat.color.setHex(0x7df9ff);
       this.hopperLight.intensity = 13 + progress * 6;
     }
     this.hopperGlowMat.color.copy(COL_HOPPER_A).lerp(COL_HOPPER_B, progress * 0.65 + win * 0.4);
 
-    // Update animated marquee bulbs (zero per-frame allocations).
+    // Update animated marquee LEDs (alternating cyan/violet when idle, electric mint on win).
     for (let i = 0; i < this.bulbPositions.length; i++) {
       this.dummy.position.copy(this.bulbPositions[i]);
       const wave = reduced ? 1 : Math.sin(this.time * (win > 0.05 ? 18 : 3.2) - i * 0.7);
@@ -827,21 +881,22 @@ export class JackpotStage {
       this.bulbMesh.setMatrixAt(i, this.dummy.matrix);
       this.bulbMesh.setColorAt(i, win > 0.05
         ? (wave > 0 ? COL_BULB_WIN_A : COL_BULB_WIN_B)
-        : (wave > 0.2 ? COL_BULB_IDLE_A : COL_BULB_IDLE_B));
+        : (i % 2 === 0 ? COL_BULB_IDLE_A : COL_BULB_IDLE_B));
     }
     this.bulbMesh.instanceMatrix.needsUpdate = true;
     if (this.bulbMesh.instanceColor) this.bulbMesh.instanceColor.needsUpdate = true;
 
-    // Drain physical coin events into sparkling 3D particles.
+    // Drain physical coin events into sparkling 3D particles & throttled coin SFX.
     while (table.events.length) {
       const ev = table.events.pop()!;
+      onEvent?.(ev);
       if (reduced) continue;
-      if (ev.kind === 'chute') this.emitSpark(ev.x, ev.y, ev.z, ev.value >= 25 ? '#48ffe0' : '#ffd86b', 3, 2.2, 3.2);
-      else if (ev.kind === 'win') this.emitSpark(ev.x, 0.2, ev.z, ev.value >= 25 ? '#48ffe0' : '#ffe878', ev.value >= 25 ? 12 : 4, 2.0, 4.5);
-      else if (ev.kind === 'drop') this.emitSpark(ev.x, ev.y, ev.z, '#ffda78', 2, 1.3, 2.1);
+      if (ev.kind === 'chute') { if (Math.random() < 0.45) this.emitSpark(ev.x, ev.y, ev.z, ev.value >= 25 ? '#7df9ff' : '#b684ff', 1, 1.4, 2.0); }
+      else if (ev.kind === 'win') this.emitSpark(ev.x, 0.2, ev.z, ev.value >= 25 ? '#7df9ff' : '#4dffb5', ev.value >= 25 ? 4 : 1, 1.6, 3.2);
+      else if (ev.kind === 'drop' && Math.random() < 0.30) this.emitSpark(ev.x, ev.y, ev.z, '#7df9ff', 1, 1.0, 1.8);
     }
 
-    // Populate the 4 PBR InstancedMesh coin buckets.
+    // Populate the 4 PBR InstancedMesh coin buckets with per-coin patina + pile-depth AO!
     const counts = [0, 0, 0, 0];
     const disks = table.disks;
     for (let i = 0; i < disks.length; i++) {
@@ -851,7 +906,27 @@ export class JackpotStage {
       this.tmpPos.set(c.x, c.y, c.z);
       this.tmpQuat.set(c.qx, c.qy, c.qz, c.qw);
       this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-      this.coinMeshes[bucket].setMatrixAt(idx, this.tmpMat);
+      const mesh = this.coinMeshes[bucket];
+      mesh.setMatrixAt(idx, this.tmpMat);
+
+      // Cheap fake pile ambient occlusion: deeper buried coins darken subtly, crest coins shine brighter!
+      const relY = c.y > JP_UPPER_Y - 0.15 ? c.y - JP_UPPER_Y : c.y;
+      const ao = 0.80 + 0.24 * Math.min(1, Math.max(0, relY / 0.26));
+      // Deterministic per-coin patina/wear hash (breaks the CGI clone look!).
+      const h1 = (((Math.imul(c.id, 2654435761) >>> 0) % 1000) / 1000) - 0.5;
+      const h2 = (((Math.imul(c.id ^ 0x9e3779b9, 1597334677) >>> 0) % 1000) / 1000) - 0.5;
+      if (bucket === 0) {
+        // Warm champagne gold <-> rich honey brass <-> slightly aged copper-gold.
+        this.tmpColor.setRGB(
+          ao * (1.00 + h1 * 0.10),
+          ao * (0.98 + h1 * 0.08 + h2 * 0.04),
+          ao * (0.94 + h2 * 0.10),
+        );
+      } else {
+        const v = ao * (1.00 + h1 * 0.07);
+        this.tmpColor.setRGB(v, v, v);
+      }
+      mesh.setColorAt(idx, this.tmpColor);
     }
     for (let b = 0; b < 4; b++) {
       const mesh = this.coinMeshes[b];
@@ -860,6 +935,11 @@ export class JackpotStage {
         mesh.instanceMatrix.clearUpdateRanges();
         mesh.instanceMatrix.addUpdateRange(0, counts[b] * 16);
         mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) {
+          mesh.instanceColor.clearUpdateRanges();
+          mesh.instanceColor.addUpdateRange(0, counts[b] * 3);
+          mesh.instanceColor.needsUpdate = true;
+        }
       }
     }
 

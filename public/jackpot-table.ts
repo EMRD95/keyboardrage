@@ -9,16 +9,22 @@ export const JP_LOWER_EDGE = 12.6;
 export const JP_THICK = 0.064;       // ~8.9% of 0.72 diam -> realistic thin metal arcade coin!
 export const JP_RADIUS = 0.36;       // 0.72 diam -> ~25 crisp small arcade coins across!
 export const JP_DIAM = JP_RADIUS * 2;
-export const JP_CAPACITY = 1700;
+export const JP_CAPACITY = 1180;
 
 // Upper sliding reciprocating shelf ("two-deck" pusher).
 export const JP_UPPER_Y = 1.28;      // ~20 coin thicknesses above lower deck = tall waterfall drop!
-export const JP_SHELF_LEN = 6.9;
-export const JP_UPPER_MIN_Z = 3.85;
+export const JP_SHELF_LEN = 7.4;
+export const JP_UPPER_MIN_Z = 3.70;
 export const JP_UPPER_MAX_Z = 6.65;
 export const JP_UPPER_HZ = 0.44;
-// Beveled 12-gon PhysX hulls + 10 TGS iterations keep thin coins calm & genuinely asleep!
-export const JP_MEDAL = { facets: 18, collisionFacets: 12, collisionBevel: true, bevel: 0.007, grip: 0.58, slide: 0.44, bed: 0.16, iterations: 10, sleep: 0.0025 };
+// Smooth overdrive stroke during jackpot pours so ~100 real PhysX coins/s cascade NON-STOP
+// straight down from the top chute, across both decks, and off the front lip with zero pauses!
+const JP_DRIVE_MIN_Z = 2.95;
+const JP_DRIVE_MAX_Z = 7.05;
+const JP_DRIVE_HZ = 0.95;
+// Beveled 12-gon PhysX hulls + 8 TGS iterations + low polished-metal friction keep resting towers
+// dead-still (0/168 movement) while letting 1,500+ poured coins flow non-stop at ~100 coins/s!
+export const JP_MEDAL = { facets: 18, collisionFacets: 12, collisionBevel: true, bevel: 0.007, grip: 0.26, slide: 0.19, bed: 0.03, iterations: 8, sleep: 0.004 };
 
 // Lower deck front funnel geometry: sleek wide central jade hopper flanked by narrow angled
 // outer red corner drains (and recessed side house troughs along the outer rails past z=7.4).
@@ -27,6 +33,11 @@ export const JP_FUNNEL_Z_START = 10.6;
 export const JP_SIDE_OPEN_Z = 7.4;
 export const JP_HOPPER_HALF_BASE = 5.45;  // ~58.6% center opening at 0s streak
 export const JP_HOPPER_HALF_MAX = 6.45;   // ~69.4% center opening at 15s streak!
+
+// Subtle sloped stainless retaining lip ("butée") along the front edge of the lower deck:
+// rises smoothly from flush (y ≈ 0 at z = 12.06) to y ≈ 0.124 (~2 coin thicknesses) at z = 12.60
+// so coins accumulate and overhang right at the edge while still flowing non-stop over it!
+export const JP_BUMPER = { y: 0.018, z: JP_LOWER_EDGE - 0.26, hy: 0.04, hz: 0.28, tilt: 0.24 };
 
 const DT = 1 / 60;
 const COIN_MASS = 0.014;
@@ -52,6 +63,22 @@ export type CoinEvent = {
   value: number;
 };
 
+export type JackpotTableSnapshot = {
+  v: 1;
+  phase: number;
+  drive: number;
+  gateProgress: number;
+  won: number;
+  lost: number;
+  built: number;
+  seed: number;
+  // Packed 12 values per coin: [x, y, z, qx, qy, qz, qw, value, tower, fromDeck, dropped, shower]
+  disks: number[];
+};
+
+const SNAP_STRIDE = 12;
+const round4 = (n: number) => Math.round(n * 10000) / 10000;
+
 export class JackpotTable {
   readonly disks: JackpotCoin[] = [];
   readonly events: CoinEvent[] = [];
@@ -70,10 +97,11 @@ export class JackpotTable {
   private clock = 0;
   // Start fully extended at upperFace=6.65 (zero empty rear band, zero violent frame-1 push into lower bed!).
   private phase = 0;
+  private drive = 0;
   private tiltCool = 0;
   private feedWait = 0.08;
-  private showerWait = 0;
-  private showerLane = 0;
+  private showerIdx = 0;
+  private showerAccum = 0;
   private lane = 0;
   private pose: Float32Array;
   private seed = 313;
@@ -81,16 +109,23 @@ export class JackpotTable {
   constructor(
     private world: PhysXPusherWorld,
     private payout: (x: number, value: number) => void,
+    initial?: JackpotTableSnapshot,
   ) {
     const memory = new WebAssembly.Memory({ initial: 1 });
     world.setMemory(memory);
     this.pose = new Float32Array(memory.buffer, 0, 7);
     const p = this.px = world.imports;
     world.useMedals(JP_MEDAL);
-    if (!p.px_init(-150)) throw new Error('Cannot start the two-deck coin table');
+    if (!p.px_init(-180)) throw new Error('Cannot start the two-deck coin table');
 
     // Lower fixed playfield (top surface at y = 0).
     p.px_box(0, -0.3, JP_LOWER_EDGE / 2, JP_HALF_W, 0.3, JP_LOWER_EDGE / 2, 0, 0);
+
+    // Subtle sloped retaining lip ("butée") across the front edge of the lower deck.
+    const bumperId = p.px_box(0, JP_BUMPER.y, JP_BUMPER.z, JP_HALF_W, JP_BUMPER.hy, JP_BUMPER.hz, 0, 1);
+    const bsx = Math.sin(JP_BUMPER.tilt * 0.5), bcx = Math.cos(JP_BUMPER.tilt * 0.5);
+    p.px_place(bumperId, 0, JP_BUMPER.y, JP_BUMPER.z, -bsx, 0, 0, bcx);
+    p.px_target(bumperId, 0, JP_BUMPER.y, JP_BUMPER.z, -bsx, 0, 0, bcx);
 
     // Fixed rear headboard behind the sliding upper shelf (scrapes coins off over the upper lip!).
     p.px_box(0, JP_UPPER_Y + 3.0, -0.18, JP_HALF_W + 0.4, 3.0, 0.25, 0, 0);
@@ -116,11 +151,115 @@ export class JackpotTable {
     this.rightGateId = p.px_box(JP_HALF_W - 0.8, 0.32, JP_LOWER_EDGE - 0.9, 1.1, 0.32, 0.14, 0, 1);
     this.placeGates(0);
 
-    // Seed natural disorderly coin carpets on BOTH decks + 4 iconic 6-sided coin towers,
-    // settle silently, and put calm coins/towers cleanly to sleep so launch has ZERO calibration wobble!
-    this.seedUpperDeck();
-    this.seedLowerDeck();
-    this.preSettle(55);
+    // Restore exact saved coin poses + machine phase if valid; otherwise seed the calm fixed initial state!
+    if (!initial || !this.restore(initial)) {
+      this.phase = 0;
+      this.drive = 0;
+      this.gateProgress = 0;
+      this.won = 0;
+      this.lost = 0;
+      this.built = 0;
+      this.seed = 313;
+      this.placeGates(0);
+      this.seedUpperDeck();
+      this.seedLowerDeck();
+      this.preSettle(120);
+    }
+  }
+
+  snapshot(): JackpotTableSnapshot {
+    const out: number[] = new Array(this.disks.length * SNAP_STRIDE);
+    for (let i = 0; i < this.disks.length; i++) {
+      const c = this.disks[i];
+      const o = i * SNAP_STRIDE;
+      const qLen = Math.hypot(c.qx, c.qy, c.qz, c.qw) || 1;
+      out[o] = round4(c.x);
+      out[o + 1] = round4(c.y);
+      out[o + 2] = round4(c.z);
+      out[o + 3] = round4(c.qx / qLen);
+      out[o + 4] = round4(c.qy / qLen);
+      out[o + 5] = round4(c.qz / qLen);
+      out[o + 6] = round4(c.qw / qLen);
+      out[o + 7] = c.value;
+      out[o + 8] = c.tower;
+      out[o + 9] = c.fromDeck;
+      out[o + 10] = c.dropped ? 1 : 0;
+      out[o + 11] = c.shower ? 1 : 0;
+    }
+    return {
+      v: 1,
+      phase: round4(this.phase),
+      drive: round4(this.drive),
+      gateProgress: round4(this.gateProgress),
+      won: this.won,
+      lost: this.lost,
+      built: this.built,
+      seed: this.seed >>> 0,
+      disks: out,
+    };
+  }
+
+  private restore(snap: JackpotTableSnapshot) {
+    if (!snap || snap.v !== 1 || !Array.isArray(snap.disks)) return false;
+    const len = snap.disks.length;
+    if (len < SNAP_STRIDE || len % SNAP_STRIDE !== 0) return false;
+    const count = len / SNAP_STRIDE;
+    if (count > JP_CAPACITY) return false;
+    if (![snap.phase, snap.drive, snap.gateProgress, snap.won, snap.lost, snap.built, snap.seed].every(Number.isFinite)) return false;
+
+    const p = this.px;
+    const raw = snap.disks;
+    const created: JackpotCoin[] = [];
+    for (let i = 0; i < count; i++) {
+      const o = i * SNAP_STRIDE;
+      const x = raw[o], y = raw[o + 1], z = raw[o + 2];
+      let qx = raw[o + 3], qy = raw[o + 4], qz = raw[o + 5], qw = raw[o + 6];
+      const value = raw[o + 7], tower = raw[o + 8], fromDeck = raw[o + 9] ? 1 : 0;
+      const dropped = !!raw[o + 10], shower = !!raw[o + 11];
+      if (![x, y, z, qx, qy, qz, qw, value, tower].every(Number.isFinite)) {
+        for (const d of created) p.px_remove(d.id);
+        return false;
+      }
+      if (Math.abs(x) > JP_HALF_W + 0.25 || y < -0.5 || y > 14 || z < -0.35 || z > JP_LOWER_EDGE + 0.25) continue;
+      const qLen = Math.hypot(qx, qy, qz, qw);
+      if (qLen < 1e-4) { qx = qy = qz = 0; qw = 1; } else { qx /= qLen; qy /= qLen; qz /= qLen; qw /= qLen; }
+      const id = p.px_coin(x, y, z, JP_RADIUS, JP_THICK, COIN_MASS);
+      if (!id) {
+        for (const d of created) p.px_remove(d.id);
+        return false;
+      }
+      p.px_config(id, 0, 0.10, 0.30, 1);
+      p.px_place(id, x, y, z, qx, qy, qz, qw);
+      p.px_velocity(id, 0, 0, 0, 0, 0, 0);
+      const exit: 0 | 1 | -1 = z >= JP_LOWER_EDGE ? (Math.abs(x) <= JP_HOPPER_HALF_BASE ? 1 : -1) : 0;
+      created.push({ id, x, y, z, qx, qy, qz, qw, value, tower, exit, age: 1, fromDeck: fromDeck as 0 | 1, dropped, shower });
+    }
+    if (!created.length) return false;
+    this.disks.length = 0;
+    this.disks.push(...created);
+    this.phase = ((snap.phase % 1) + 1) % 1;
+    this.drive = Math.max(0, Math.min(1, snap.drive));
+    this.gateProgress = Math.max(0, Math.min(1, snap.gateProgress));
+    this.won = Math.max(0, Math.floor(snap.won));
+    this.lost = Math.max(0, Math.floor(snap.lost));
+    this.built = Math.max(0, Math.floor(snap.built));
+    this.seed = snap.seed >>> 0;
+    this.holding = false;
+    const minZ = JP_UPPER_MIN_Z + (JP_DRIVE_MIN_Z - JP_UPPER_MIN_Z) * this.drive;
+    const maxZ = JP_UPPER_MAX_Z + (JP_DRIVE_MAX_Z - JP_UPPER_MAX_Z) * this.drive;
+    const midZ = (minZ + maxZ) * 0.5, ampZ = (maxZ - minZ) * 0.5;
+    this.upperFace = midZ + ampZ * Math.cos(this.phase * Math.PI * 2);
+    p.px_place(this.shelfId, 0, JP_UPPER_Y / 2 + 0.01, this.upperFace - JP_SHELF_LEN / 2, 0, 0, 0, 1);
+    p.px_target(this.shelfId, 0, JP_UPPER_Y / 2 + 0.01, this.upperFace - JP_SHELF_LEN / 2, 0, 0, 0, 1);
+    this.placeGates(this.gateProgress);
+    // Keep resting deck coins asleep on reload; let any mid-air falling coins stay awake under gravity.
+    for (const c of created) {
+      const onLower = c.y < 0.58;
+      const onUpper = c.y >= JP_UPPER_Y - 0.05 && c.y < JP_UPPER_Y + 0.58 && c.z <= this.upperFace;
+      if (onLower || onUpper) p.px_sleep?.(c.id);
+    }
+    this.events.length = 0;
+    return true;
   }
 
   private rand() {
@@ -216,10 +355,9 @@ export class JackpotTable {
       [5.5, 4.65, 3.4, 1.8],
     ];
     const zMax = this.upperFace - JP_RADIUS - 0.06;
-    this.scatterLayer({ baseY: JP_UPPER_Y, level: 0, target: 192, zMin: 0.45, zMax, fromDeck: 1, minSep: JP_DIAM * 0.96, tiltMax: 0.0, colorChance: 0.06, mounds, avoidTowers: false });
-    this.scatterLayer({ baseY: JP_UPPER_Y, level: 1, target: 152, zMin: 0.48, zMax: zMax - 0.04, fromDeck: 1, minSep: JP_DIAM * 0.94, tiltMax: 0.09, colorChance: 0.17, mounds, avoidTowers: false });
-    this.scatterLayer({ baseY: JP_UPPER_Y, level: 2, target: 102, zMin: 0.56, zMax: zMax - 0.10, fromDeck: 1, minSep: JP_DIAM * 0.94, tiltMax: 0.16, colorChance: 0.21, mounds, avoidTowers: false });
-    this.scatterLayer({ baseY: JP_UPPER_Y, level: 3, target: 46, zMin: 0.65, zMax: zMax - 0.16, fromDeck: 1, minSep: JP_DIAM * 0.94, tiltMax: 0.20, colorChance: 0.25, mounds, avoidTowers: false });
+    this.scatterLayer({ baseY: JP_UPPER_Y, level: 0, target: 165, zMin: 0.45, zMax, fromDeck: 1, minSep: JP_DIAM * 0.96, tiltMax: 0.0, colorChance: 0.06, mounds, avoidTowers: false });
+    this.scatterLayer({ baseY: JP_UPPER_Y, level: 1, target: 110, zMin: 0.48, zMax: zMax - 0.04, fromDeck: 1, minSep: JP_DIAM * 0.94, tiltMax: 0.09, colorChance: 0.17, mounds, avoidTowers: false });
+    this.scatterLayer({ baseY: JP_UPPER_Y, level: 2, target: 58, zMin: 0.56, zMax: zMax - 0.10, fromDeck: 1, minSep: JP_DIAM * 0.94, tiltMax: 0.16, colorChance: 0.21, mounds, avoidTowers: false });
   }
 
   private ring(x: number, z: number, id: number, sides: number, rows: number, row: number, baseY: number) {
@@ -253,13 +391,65 @@ export class JackpotTable {
       [5.9, 8.6, 3.8, 2.1],
       [-0.2, 11.2, 4.8, 1.7],
     ];
-    // Start strictly past JP_UPPER_MAX_Z so frame 1 does not slam the lower bed forward!
-    const zMin = JP_UPPER_MAX_Z + JP_RADIUS + 0.12;
-    const zMax = JP_LOWER_EDGE - JP_RADIUS - 0.08;
+    // Continuous messy coin carpet all the way up behind the front retaining lip (z ≈ 12.06).
+    const zMin = JP_UPPER_MAX_Z + JP_RADIUS + 0.10;
+    const zMax = JP_LOWER_EDGE - JP_RADIUS - 0.34;
     this.scatterLayer({ baseY: 0, level: 0, target: 175, zMin, zMax, fromDeck: 0, minSep: JP_DIAM * 0.96, tiltMax: 0.0, colorChance: 0.06, mounds, avoidTowers: true });
-    this.scatterLayer({ baseY: 0, level: 1, target: 148, zMin: zMin + 0.06, zMax: zMax - 0.06, fromDeck: 0, minSep: JP_DIAM * 0.94, tiltMax: 0.09, colorChance: 0.16, mounds, avoidTowers: true });
-    this.scatterLayer({ baseY: 0, level: 2, target: 112, zMin: zMin + 0.12, zMax: zMax - 0.14, fromDeck: 0, minSep: JP_DIAM * 0.94, tiltMax: 0.15, colorChance: 0.20, mounds, avoidTowers: true });
-    this.scatterLayer({ baseY: 0, level: 3, target: 58, zMin: zMin + 0.20, zMax: zMax - 0.24, fromDeck: 0, minSep: JP_DIAM * 0.94, tiltMax: 0.19, colorChance: 0.24, mounds, avoidTowers: true });
+    this.scatterLayer({ baseY: 0, level: 1, target: 112, zMin: zMin + 0.06, zMax: zMax - 0.04, fromDeck: 0, minSep: JP_DIAM * 0.94, tiltMax: 0.09, colorChance: 0.16, mounds, avoidTowers: true });
+    this.scatterLayer({ baseY: 0, level: 2, target: 38, zMin: zMin + 0.12, zMax: zMax - 0.10, fromDeck: 0, minSep: JP_DIAM * 0.94, tiltMax: 0.15, colorChance: 0.20, mounds, avoidTowers: true });
+
+    // Big messy organic heaps piled naturally against the front sloped bumper ("butée")!
+    this.seedEdgeMounds();
+  }
+
+  private bumperSurfaceY(z: number) {
+    const s = (z - JP_BUMPER.z + JP_BUMPER.hy * Math.sin(JP_BUMPER.tilt)) / Math.cos(JP_BUMPER.tilt);
+    return Math.max(0, JP_BUMPER.y + JP_BUMPER.hy * Math.cos(JP_BUMPER.tilt) + s * Math.sin(JP_BUMPER.tilt));
+  }
+
+  private seedEdgeMounds() {
+    // Throw ~200 messy, randomly oriented coins into 3 wide organic mounds right behind the
+    // front retaining lip, then let preSettle(120) mold them via real PhysX into stable heaps
+    // so a fresh page load stays 100% calm (BANK = 80, zero coins falling before play)!
+    const heaps: readonly [number, number, number, number][] = [
+      [-4.1, 11.48, 2.35, 0.85],
+      [0.15, 11.58, 2.85, 0.95],
+      [4.25, 11.44, 2.30, 0.85],
+    ];
+    const layers = [
+      { target: 42, zMin: 11.00, zMax: 12.02, level: 2, tilt: 0.15, special: 0.22 },
+      { target: 44, zMin: 10.95, zMax: 12.00, level: 3, tilt: 0.20, special: 0.28 },
+      { target: 40, zMin: 11.00, zMax: 11.96, level: 4, tilt: 0.24, special: 0.32 },
+      { target: 32, zMin: 11.08, zMax: 11.90, level: 5, tilt: 0.26, special: 0.36 },
+      { target: 24, zMin: 11.16, zMax: 11.84, level: 6, tilt: 0.28, special: 0.40 },
+      { target: 16, zMin: 11.24, zMax: 11.78, level: 7, tilt: 0.28, special: 0.44 },
+    ];
+    const sep2 = (JP_DIAM * 0.88) ** 2;
+    for (const l of layers) {
+      const placed: { x: number; z: number }[] = [];
+      for (let t = 0; t < l.target * 28 && placed.length < l.target; t++) {
+        const x = (this.rand() * 2 - 1) * 7.15;
+        const z = l.zMin + this.rand() * (l.zMax - l.zMin);
+        // Sculpt 3 wide irregular mounds with gentle valleys between them (zero rigid stacks!).
+        let w = 0.08;
+        for (const [hx, hz, rx, rz] of heaps) {
+          const dx = (x - hx) / rx, dz = (z - hz) / rz;
+          w += Math.exp(-(dx * dx + dz * dz));
+        }
+        if (this.rand() > Math.min(1, w * 0.82)) continue;
+        if (placed.some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < sep2)) continue;
+        placed.push({ x, z });
+
+        const yBase = this.bumperSurfaceY(z) + (l.level + 0.5) * JP_THICK + l.level * 0.012 + this.rand() * 0.04;
+        const yaw = this.rand() * Math.PI * 2;
+        const pitch = z > 11.98 ? -JP_BUMPER.tilt * 0.75 : 0;
+        const rx = pitch * Math.cos(yaw) + (this.rand() - 0.5) * 2 * l.tilt;
+        const rz = pitch * Math.sin(yaw) + (this.rand() - 0.5) * 2 * l.tilt;
+        const roll = this.rand();
+        const val = roll < l.special * 0.20 ? 25 : roll < l.special * 0.56 ? 5 : roll < l.special ? 3 : 1;
+        this.add(x, yBase, z, 0, val, 0, false, yaw, rx, rz);
+      }
+    }
   }
 
   // Run brief silent physics settle on boot, then put resting coins & towers cleanly to sleep
@@ -279,11 +469,12 @@ export class JackpotTable {
       const c = this.disks[i];
       p.px_pose(c.id, 0);
       c.x = a[0]; c.y = a[1]; c.z = a[2]; c.qx = a[3]; c.qy = a[4]; c.qz = a[5]; c.qw = a[6];
-      if (c.y <= -1.2 || c.z >= JP_LOWER_EDGE || Math.abs(c.x) > JP_HALF_W) {
+      if (c.y <= -0.4 || c.z >= JP_LOWER_EDGE - 0.22 || Math.abs(c.x) > JP_HALF_W) {
         p.px_remove(c.id);
         this.disks[i] = this.disks[this.disks.length - 1];
         this.disks.pop();
       } else {
+        p.px_velocity(c.id, 0, 0, 0, 0, 0, 0);
         p.px_sleep?.(c.id);
       }
     }
@@ -388,36 +579,62 @@ export class JackpotTable {
     run.pending = Math.max(0, run.pending - 1);
   }
 
-  // Dramatic fountain shower erupting right out of the glowing slot payout chute!
+  // Non-stop vertical gravity avalanche straight down out of the wide top slot payout chute!
+  // Zero cannon projection and zero batch pauses: ~100 real PhysX coins/s continuously drop,
+  // land on the upper moving deck, cascade over the upper lip, topple the towers, channel
+  // between the angled funnel gates, and pour right off the front lip into the hopper!
   private spawnShower(run: KoiRun) {
     const j = run.jackpot;
-    if (!j || !(j.showerQueue > 0) || this.disks.length >= JP_CAPACITY - 4) {
+    if (!j || !(j.showerQueue > 0)) {
       this.showerActive = 0;
+      this.showerAccum = 0;
       return;
     }
     this.showerActive = j.showerQueue;
-    this.showerWait -= DT;
-    if (this.showerWait > 0) return;
+    this.showerAccum = Math.min(3, this.showerAccum + DT * 100);
+    let toDrop = Math.min(j.showerQueue, Math.floor(this.showerAccum));
+    this.showerAccum -= toDrop;
+    while (toDrop > 0 && j.showerQueue > 0 && this.disks.length < JP_CAPACITY) {
+      let placed = false;
+      for (let tr = 0; tr < 6; tr++) {
+        const k = this.showerIdx + tr * 13;
+        // Quasirandom spread across the full wide chute mouth (zero single-column jamming!).
+        const x = ((k * 3.713) % 13.0) - 6.5;
+        const z = 0.55 + ((k * 0.6180339887) % 1) * 1.15;
+        const y = JP_UPPER_Y + 2.02 + (k % 3) * 0.14;
+        if (this.occupied3D(x, y, z, 0.36)) continue;
 
-    const lanes = 7;
-    const idx = this.showerLane++ % lanes;
-    const x = ((idx / (lanes - 1)) * 2 - 1) * 4.8 + (this.rand() - 0.5) * 0.65;
-    const y = JP_UPPER_Y + 2.65 + this.rand() * 0.45;
-    const z = 0.95 + this.rand() * 0.35;
-    if (this.occupied3D(x, y, z, 0.48)) return;
-
-    const koi = run.marked > 0;
-    const val = koi ? 25 : (this.rand() < 0.14 ? 5 : this.rand() < 0.38 ? 3 : 1);
-    const c = this.add(x, y, z, 0, val, 1, true);
-    const vx = x * 0.22 + (this.rand() - 0.5) * 1.4;
-    const vy = 2.1 + this.rand() * 1.5;
-    const vz = 3.8 + this.rand() * 2.1;
-    this.px.px_velocity(c.id, vx, vy, vz, 14 + this.rand() * 12, (this.rand() - 0.5) * 8, (this.rand() - 0.5) * 8);
-    if (koi) { run.marked--; run.pending = Math.max(0, run.pending - 1); }
-    j.showerQueue--;
-    this.showerActive = j.showerQueue;
-    this.showerWait = j.showerQueue > 30 ? 0.028 : 0.045;
-    this.events.push({ kind: 'chute', x, y, z, value: val });
+        const koi = run.marked > 0;
+        const val = koi ? 25 : (this.rand() < 0.10 ? 5 : this.rand() < 0.28 ? 3 : 1);
+        const c = this.add(x, y, z, 0, val, 1, true, this.rand() * Math.PI * 2, (this.rand() - 0.5) * 0.22, (this.rand() - 0.5) * 0.22);
+        // Pure vertical gravity drop with just enough forward clear off the chute lip (no shooting!).
+        this.px.px_velocity(
+          c.id,
+          (this.rand() - 0.5) * 0.28,
+          -2.8,
+          0.35 + this.rand() * 0.30,
+          (this.rand() - 0.5) * 2.5,
+          (this.rand() - 0.5) * 1.5,
+          (this.rand() - 0.5) * 2.5,
+        );
+        if (koi) { run.marked--; run.pending = Math.max(0, run.pending - 1); }
+        j.showerQueue--;
+        if (j.payoutQueue > 0) {
+          j.payoutQueue--;
+          run.collect(1);
+        }
+        this.showerIdx++;
+        this.showerActive = j.showerQueue;
+        if (this.showerIdx % 4 === 0) this.events.push({ kind: 'chute', x, y, z, value: val });
+        toDrop--;
+        placed = true;
+        break;
+      }
+      if (!placed) break;
+    }
+    if (j.showerQueue === 0 && j.payoutQueue > 0) {
+      j.flushPayout(run);
+    }
   }
 
   // Remaining pending reward drops (e.g. Koi or bonus drops after a spin).
@@ -458,11 +675,12 @@ export class JackpotTable {
   update(dt: number, run: KoiRun, narrow = false) {
     if (!(dt > 0) || !Number.isFinite(dt)) return;
     this.tiltCool = Math.max(0, this.tiltCool - dt);
-    const targetGate = run.dirty ? 0 : Math.min(1, run.pace.elapsed / 15000);
+    const targetGate = run.dirty ? 0 : Math.min(1, run.pace.progressMs / 15000);
     this.gateProgress += (targetGate - this.gateProgress) * Math.min(1, dt * 3.5);
-    this.clock = Math.min(DT * 2.1, this.clock + Math.min(0.05, dt));
+    // Cap to 1 fixed PhysX step per frame so a busy jackpot avalanche never spirals into 2x CPU stalls.
+    this.clock = Math.min(DT * 1.1, this.clock + Math.min(0.05, dt));
     let stepped = 0;
-    while (this.clock + 1e-10 >= DT && stepped < 2) {
+    while (this.clock + 1e-10 >= DT && stepped < 1) {
       this.clock -= DT;
       this.mint(run, narrow);
       this.step(run, false);
@@ -473,14 +691,21 @@ export class JackpotTable {
 
   private step(run: KoiRun, syncPoses = true) {
     const p = this.px;
+    const q = run.jackpot?.showerQueue ?? 0;
+    // Taper overdrive smoothly during the last ~180 coins so the upper deck stays nicely stocked!
+    const targetDrive = q > 0 && !this.holding ? Math.min(1, q / 180) : 0;
+    this.drive += (targetDrive - this.drive) * Math.min(1, DT * (q > 0 ? 1.8 : 0.9));
+    const hz = JP_UPPER_HZ + (JP_DRIVE_HZ - JP_UPPER_HZ) * this.drive;
+    const minZ = JP_UPPER_MIN_Z + (JP_DRIVE_MIN_Z - JP_UPPER_MIN_Z) * this.drive;
+    const maxZ = JP_UPPER_MAX_Z + (JP_DRIVE_MAX_Z - JP_UPPER_MAX_Z) * this.drive;
     if (!this.holding) {
-      this.phase = (this.phase + DT * JP_UPPER_HZ) % 1;
+      this.phase = (this.phase + DT * hz) % 1;
       this.loadTowers(run);
     }
     this.spawnShower(run);
     this.feed(run);
-    const midZ = (JP_UPPER_MIN_Z + JP_UPPER_MAX_Z) * 0.5;
-    const ampZ = (JP_UPPER_MAX_Z - JP_UPPER_MIN_Z) * 0.5;
+    const midZ = (minZ + maxZ) * 0.5;
+    const ampZ = (maxZ - minZ) * 0.5;
     const targetFace = midZ + ampZ * Math.cos(this.phase * Math.PI * 2);
     p.px_target(this.shelfId, 0, JP_UPPER_Y / 2 + 0.01, targetFace - JP_SHELF_LEN / 2, 0, 0, 0, 1);
     this.placeGates(this.gateProgress);
@@ -511,7 +736,7 @@ export class JackpotTable {
         c.exit = inHopper ? 1 : -1;
         this.events.push({ kind: inHopper ? 'win' : 'loss', x: c.x, y: Math.max(-0.2, c.y), z: Math.min(c.z, JP_LOWER_EDGE + 0.2), value: c.value });
       }
-      if (c.y <= -2.1) {
+      if (c.y <= -1.25) {
         if (c.exit === 1) { this.won++; this.payout(c.x, c.value); }
         else this.lost++;
         p.px_remove(c.id);

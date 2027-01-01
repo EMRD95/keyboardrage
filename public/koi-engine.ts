@@ -33,6 +33,14 @@ export class Pace {
   fall = 24;
   average = 0;
   elapsed = 0;
+  turbo = false;
+  progressMs = 0;
+  boost = 1;
+  maxBoost = 3.5;
+  maxBoostSeen = 1;
+  accel = 0;
+  private baseWpm = 0;
+  private momentum = 0;
   private time = 0;
   private start = 0;
   private intervals = 0;
@@ -54,21 +62,53 @@ export class Pace {
   clear() {
     this.samples.length = 0;
     this.wpm = this.average = this.elapsed = 0;
+    this.progressMs = this.accel = this.baseWpm = this.momentum = 0;
+    this.boost = this.maxBoostSeen = 1;
     this.last = -Infinity;
     this.fall = Math.min(42,this.fall);
   }
-  private begin(now:number) {
+  private begin(now:number,keepMomentum=false) {
     this.start = this.splitStart = now;
-    this.intervals = this.splitKeys = this.elapsed = 0;
+    this.intervals = this.splitKeys = this.elapsed = this.progressMs = 0;
     this.slowest = Infinity;
     this.average = this.wpm;
+    if (!keepMomentum) { this.boost = this.maxBoostSeen = 1; this.momentum = 0; this.accel = 0; this.baseWpm = 0; }
+    else { this.boost = 1 + (this.boost - 1) * 0.65; this.momentum *= 0.65; this.maxBoostSeen = this.boost; }
   }
   tick(ms:number) {
     this.time += ms;
     const idle = this.idle;
     const lost = this.samples.length>0 && idle>=BREAK;
     if (lost) this.clear();
-    if (this.samples.length) this.elapsed=Math.max(0,Math.min(TRIAL,this.time-this.start));
+    if (this.samples.length) {
+      this.elapsed=Math.max(0,Math.min(TRIAL,this.time-this.start));
+      if (this.turbo) {
+        if (this.wpm >= 20) {
+          if (this.baseWpm <= 0) this.baseWpm = this.wpm;
+          // Track how far above recent rolling pace the player is accelerating!
+          this.accel = Math.max(0, this.wpm - this.baseWpm);
+          const sec = ms / 1000;
+          if (this.accel >= 1.5 && idle < 900) {
+            this.momentum = Math.min(0.85, this.momentum + sec * 0.16);
+          } else {
+            this.momentum = Math.max(0, this.momentum - sec * 0.24);
+          }
+          const targetBoost = Math.min(this.maxBoost, 1 + Math.min(this.maxBoost - 1.75, this.accel / 14) + this.momentum);
+          const tau = targetBoost > this.boost ? 240 : 900;
+          this.boost += (targetBoost - this.boost) * (1 - Math.exp(-ms / tau));
+          if (this.boost > this.maxBoostSeen) this.maxBoostSeen = this.boost;
+          // Slow baseline EMA catches up over ~5s so sustained acceleration keeps rewarding climbs.
+          this.baseWpm += (this.wpm - this.baseWpm) * (1 - Math.exp(-ms / 5200));
+        } else {
+          this.accel = 0;
+          this.momentum = Math.max(0, this.momentum - (ms / 1000) * 0.35);
+          this.boost += (1 - this.boost) * (1 - Math.exp(-ms / 500));
+        }
+        this.progressMs = Math.min(TRIAL, this.progressMs + ms * this.boost);
+      } else {
+        this.progressMs = this.elapsed;
+      }
+    }
     const target=this.wpm ? Math.min(210,Math.max(12,this.wpm*.96+2)) : 24;
     const soften=idle>620 ? Math.min(target,28) : target;
     this.fall+=(soften-this.fall)*(1-Math.exp(-ms/(soften<this.fall?400:1250)));
@@ -95,9 +135,10 @@ export class Pace {
       this.slowest=Math.min(this.slowest,12000*this.splitKeys/split);
       this.splitStart=now;this.splitKeys=0;
     }
-    if(ms<TRIAL-1e-6) return 0;
+    const done = this.turbo ? this.progressMs >= TRIAL - 1e-6 : ms >= TRIAL - 1e-6;
+    if(!done) return 0;
     const won=this.tier;
-    this.begin(now);
+    this.begin(now, this.turbo);
     // A clean finish below the first tier still deserves feedback.
     return won || -1;
   }
@@ -156,10 +197,11 @@ export class KoiRun {
           this.sprintTime = CLEAR_HOLD;
           this.sprintId++;
           this.spins++;
+          const tag = this.pace.boost > 1.15 ? `⚡ ${this.pace.boost.toFixed(1)}× · ` : '';
           this.receipt = {
             tier: achieved,
             prizes: [0, 1, 0, 0] as const,
-            text: `15s · ${achieved} WPM · ${stake.label} spin`,
+            text: `${tag}${achieved} WPM · ${stake.label} spin`,
           };
           this.receiptTime = RECEIPT_MS;
         } else {
@@ -290,6 +332,10 @@ export class KoiWords {
     });
     this.total = this.pools.reduce((n, pool, i) => n + (pool.length ? this.weights[i] : 0), 0);
     if (!this.total) throw new RangeError('No playable words');
+  }
+  setWeights(weights: readonly [number, number, number]) {
+    this.weights = weights;
+    this.total = this.pools.reduce((n, pool, i) => n + (pool.length ? this.weights[i] : 0), 0);
   }
   pick(random = Math.random) {
     let draw = random() * this.total;

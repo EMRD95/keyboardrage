@@ -228,10 +228,17 @@ class Game {
   private semanticDropdown!: HTMLElement;
   private semanticActiveDiv!: HTMLElement;
   private semanticDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private isLegacyPusher(): boolean {
+    const pq = new URLSearchParams(window.location.search).get('pusher');
+    return pq === '3' || pq === '4';
+  }
   private theme: string = (() => {
     const pusherQuery = new URLSearchParams(window.location.search).get('pusher');
-    const savedTheme = (pusherQuery === '5' || pusherQuery === '4' || pusherQuery === '3') ? 'koi-rush' : pusherQuery === '2' ? 'coin-pusher-deluxe' : pusherQuery === '1' ? 'coin-pusher' : localStorage.getItem('theme');
-    return savedTheme && (THEME_OPTIONS.some(t => t.id === savedTheme) || savedTheme === 'custom-youtube') ? savedTheme : DEFAULT_THEME;
+    if (pusherQuery === '5' || pusherQuery === '4' || pusherQuery === '3') return 'koi-rush';
+    if (pusherQuery === '2') return 'coin-pusher-deluxe';
+    if (pusherQuery === '1') return 'coin-pusher';
+    const savedTheme = localStorage.getItem('theme');
+    return savedTheme && (THEME_OPTIONS.some(t => t.id === savedTheme) || savedTheme === 'custom-youtube') ? savedTheme : 'koi-rush';
   })();
   private frequencyLimit: number = (() => {
     const savedLimit = localStorage.getItem('frequencyLimit');
@@ -405,8 +412,9 @@ class Game {
     const options = THEME_OPTIONS.map((theme) => {
       const option = document.createElement('option');
       option.value = theme.id;
-      option.textContent = theme.id==='koi-rush' && new URLSearchParams(location.search).get('pusher')==='4'
-        ? 'Lantern Festival · Coin Pusher' : theme.label;
+      option.textContent = theme.id === 'koi-rush'
+        ? (new URLSearchParams(location.search).get('pusher') === '4' ? 'Lantern Festival · Coin Pusher' : this.isLegacyPusher() ? theme.label : 'KeyboardRage Jackpot')
+        : theme.label;
       return option;
     });
     // Add Custom YouTube option to the native select so setSelected works
@@ -850,7 +858,7 @@ class Game {
     const loadSequence = ++this.themeLoadSequence;
     this.clearThemeLoadError();
     const previousTheme=this.theme;
-    this.theme = this.themeSelector.value || DEFAULT_THEME;
+    this.theme = this.themeSelector.value || 'koi-rush';
     const switchingPusher = previousTheme !== this.theme && (previousTheme === 'koi-rush' || this.theme === 'koi-rush' || previousTheme === 'coin-pusher' || previousTheme === 'coin-pusher-deluxe' || this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe');
     if (previousTheme === 'koi-rush' && this.theme !== 'koi-rush') {
       this.mode = this.modeBeforeKoi ?? 'rage';
@@ -1061,8 +1069,7 @@ class Game {
     };
     if(this.language!==requestedLanguage || this.theme!==requestedTheme)return;
     if (this.theme === 'koi-rush') {
-      const isJackpot = new URLSearchParams(window.location.search).get('pusher') === '5';
-      this.koiWords = new KoiWords(data.words, this.frequencyLimit, isJackpot ? JACKPOT_WORD_WEIGHTS : undefined);
+      this.koiWords = new KoiWords(data.words, this.frequencyLimit, !this.isLegacyPusher() ? JACKPOT_WORD_WEIGHTS : undefined);
       return;
     }
     if((this.theme === 'coin-pusher' || this.theme === 'coin-pusher-deluxe'))this.pusherWords=data.words.slice(0,10000);
@@ -2369,6 +2376,7 @@ Game.create(gameStage, undefined, 30, DEFAULT_LANGUAGE).then(async game => {
     if (settingsMenu.style.display === 'none') game.resumeGame();
   };
 
+  const isLegacy = new URLSearchParams(window.location.search).get('pusher') === '3' || new URLSearchParams(window.location.search).get('pusher') === '4';
   // Frequency dropdown first (empty), so we have the controller for populateFrequencyLimits
   const freqDD = makeCustomDropdown(frequencyInput, [], '', (v) => {
     game.setFrequencyLimit(Number(v));
@@ -2386,7 +2394,6 @@ Game.create(gameStage, undefined, 30, DEFAULT_LANGUAGE).then(async game => {
   await populateFrequencyLimits(frequencyInput, freqDD, game.getLanguage(), game.getFrequencyLimit());
   game.initialize();
 
-  // Mode custom dropdown
   const modeDD = makeCustomDropdown(modeInput, [
     { text: 'Rage 🛈', value: 'rage', title: 'Typo increases word speed' },
     { text: 'Precision 🛈', value: 'precision', title: 'Word resets on typo' },
@@ -2404,7 +2411,6 @@ Game.create(gameStage, undefined, 30, DEFAULT_LANGUAGE).then(async game => {
     game.setSemanticSeed(Number(savedSeedId), savedSeedWord, savedSeedLang);
   }
 
-  // WPM custom dropdown — read options from the native <select> so HTML stays the source of truth
   const wpmOptions: DropdownOption[] = Array.from(wpmInput.options).map(opt => ({
     text: opt.text,
     value: opt.value,
@@ -2415,15 +2421,17 @@ Game.create(gameStage, undefined, 30, DEFAULT_LANGUAGE).then(async game => {
     game.setWPM(Number(v));
   }, () => game.pauseGame(), safeResume);
 
-  // Theme custom dropdown — calls changeTheme directly (no native event dispatch)
   const themeOpts: DropdownOption[] = [
-    ...THEME_OPTIONS.map(t => ({ text: t.label, value: t.id })),
-    { text: 'Custom YouTube', value: 'custom-youtube' }
+    ...THEME_OPTIONS.map(t => ({
+      text: t.id === 'koi-rush' && !isLegacy ? 'KeyboardRage Jackpot' : t.label,
+      value: t.id,
+    })),
+    { text: 'Custom YouTube', value: 'custom-youtube' },
   ];
-  const themeDD = makeCustomDropdown(themeInput, themeOpts, game.getTheme(), (_v) => {
+  const themeDD = makeCustomDropdown(themeInput, themeOpts, game.getTheme(), () => {
     game.changeTheme();
     languageDD.setSelected(game.getLanguage(), true);
-    modeDD.setSelected(game.getMode(),true);
+    modeDD.setSelected(game.getMode(), true);
     void populateFrequencyLimits(frequencyInput, freqDD, game.getLanguage(), game.getFrequencyLimit());
   }, () => game.pauseGame(), safeResume);
 

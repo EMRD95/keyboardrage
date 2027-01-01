@@ -36,14 +36,20 @@ fs.mkdirSync(out, { recursive: true });
       await route.fulfill({ response, body });
     });
 
-    await page.goto(base + '/?pusher=5');
+    await page.goto(base + '/');
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
     await page.waitForFunction(() => window.g?.words.length && window.rig?.jackpotStage, null, { timeout: 15000 });
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(3000);
 
     const checks = await page.evaluate(() => ({
       theme: g.theme,
       bank: g.koi.treasure,
+      won: rig.jackpotTable.won,
+      lost: rig.jackpotTable.lost,
       hasJackpot: !!g.koi.jackpot,
+      hasShop: !!document.getElementById('kr-shop-modal'),
+      hasDupHud: !!document.getElementById('kr-hud'),
       hasPinball: !!g.scene.getObjectByName('koi-pinball'),
       hasReels: !!g.scene.getObjectByName('jackpot-reels'),
       hasStage: !!rig.jackpotStage,
@@ -59,12 +65,17 @@ fs.mkdirSync(out, { recursive: true });
         hopperBottomY: Math.round(rig.jackpotStage.projectPoint(0, -1.6, 13.35, innerWidth, innerHeight).y),
       },
     }));
-    console.log('V2 checks:', checks);
+    console.log('V2 checks (after 3s idle soak):', checks);
+    assert.equal(checks.bank, 80, `fresh session must stay calm at BANK 80 with zero premature drops, got ${checks.bank}`);
+    assert.equal(checks.won, 0, `expected 0 coins dropped during 3s idle, got ${checks.won}`);
+    assert.equal(checks.lost, 0, `expected 0 coins lost during 3s idle, got ${checks.lost}`);
+    assert.equal(checks.hasShop, false, 'Shop must be completely removed');
+    assert.equal(checks.hasDupHud, false, 'Duplicate level HUD must be completely removed');
     assert.equal(checks.hasPinball, false);
     assert.equal(checks.hasReels, true);
     assert.equal(checks.hasStage, true);
     assert.equal(checks.canvases, 1);
-    assert.ok(checks.disks >= 950, `expected 950+ REAL live small PhysX coins, got ${checks.disks}`);
+    assert.ok(checks.disks >= 750, `expected 750+ REAL live small PhysX coins, got ${checks.disks}`);
     assert.equal(ranked.length, 0);
 
     // Verify flying coins launch straight from exact word positions (L/C/R), capture mid-flight,
@@ -72,6 +83,7 @@ fs.mkdirSync(out, { recursive: true });
     const launch = await page.evaluate(() => {
       const t = rig.jackpotTable;
       const before = t.disks.length;
+      const exitsBefore = t.won + t.lost;
       const r = g.koi;
       const targets = [];
       for (const [mx, my, tier] of [[0.30, 0.22, 'silver'], [0.50, 0.36, 'gold'], [0.70, 0.16, 'common']]) {
@@ -81,7 +93,7 @@ fs.mkdirSync(out, { recursive: true });
         r.pending++;
         t.update(1 / 60, r, false);
       }
-      return { before, flying: rig.jackpotCab.flyingCount, targets };
+      return { before, exitsBefore, flying: rig.jackpotCab.flyingCount, targets };
     });
     console.log('Word coin flying launch:', launch);
     assert.equal(launch.flying, 3);
@@ -89,44 +101,119 @@ fs.mkdirSync(out, { recursive: true });
     await page.waitForTimeout(95);
     await page.screenshot({ path: path.join(out, 'v3-desktop-flying-coins.png') });
     await page.waitForTimeout(420);
-    const landed = await page.evaluate(() => ({ flying: rig.jackpotCab.flyingCount, after: rig.jackpotTable.disks.length }));
+    const landed = await page.evaluate(() => ({ flying: rig.jackpotCab.flyingCount, after: rig.jackpotTable.disks.length, exitsAfter: rig.jackpotTable.won + rig.jackpotTable.lost }));
     console.log('Word coin landed:', landed);
     assert.equal(landed.flying, 0);
-    assert.ok(landed.after >= launch.before + 3, 'all 3 flying coins must materialize as real PhysX coins');
+    assert.ok(landed.after + (landed.exitsAfter - launch.exitsBefore) >= launch.before + 3, 'all 3 flying coins must materialize as real PhysX coins');
 
     // 1. Desktop Idle (showing real 3D PBR two-deck coin pusher + angled brass funnel + shadows)
     await page.screenshot({ path: path.join(out, 'v2-desktop-idle.png') });
 
-    // 2. Real Win Celebration: 777 fountain shower pouring real PhysX coins off the brass chute onto the upper deck!
+    // 2. REAL 1,500-COIN 777 JACKPOT CASCADE: all 1,500 coins drop vertically from the top chute
+    //    as 100% REAL PhysX coins, follow both decks & towers, and pour off the front lip!
+    const bankBefore = await page.evaluate(() => g.koi.treasure);
     await page.evaluate(() => {
       const s = rig.wheel;
       g.koi.pace.wpm = 108; g.koi.pace.average = 108;
-      s.busy = true; s.stopped = 3; s.position = [0, 0, 0]; s.velocity = [0, 0, 0];
-      s.match = [true, true, true]; s.celebrating = true; s.settleLeft = 0.5;
-      s.winFlash = 1.0; s.result = '777 +960'; s.lastMult = 8; s.age = 2.0;
-      g.koi.treasure = 1010;
-      g.koi.jackpot.showerQueue = 42;
+      // Exact 7 | 7 | 7 stop indices on JACKPOT_STRIPS: [0, 1, 3]
+      s.busy = true; s.stopped = 3; s.position = [0, 1, 3]; s.velocity = [0, 0, 0];
+      s.match = [true, true, true]; s.celebrating = true; s.settleLeft = 0.55;
+      s.winFlash = 1.0; s.result = '777 +1500'; s.lastMult = 10; s.age = 2.0;
+      g.koi.jackpot.showerQueue = 1500;
+      g.koi.jackpot.payoutQueue = 1500;
       g.koi.jackpot.celebrating = true;
     });
-    await page.waitForTimeout(750);
+    await page.waitForTimeout(2600);
+    const midCascade = await page.evaluate(() => {
+      const ys = rig.jackpotTable.disks.map(d => d.y);
+      return {
+        bankMid: g.koi.treasure,
+        showerQueue: g.koi.jackpot.showerQueue,
+        payoutQueue: g.koi.jackpot.payoutQueue,
+        disks: rig.jackpotTable.disks.length,
+        maxY: Number(Math.max(...ys).toFixed(2)),
+        won: rig.jackpotTable.won,
+        lost: rig.jackpotTable.lost,
+        hasRainMeshes: !!rig.jackpotStage.rainMeshes,
+      };
+    });
+    console.log('Mid 1,500-coin real PhysX cascade:', midCascade);
+    assert.equal(midCascade.hasRainMeshes, false, 'fake non-colliding rainMeshes must be removed');
+    assert.ok(midCascade.disks <= 1180, `expected real PhysX cap <= 1180, got ${midCascade.disks}`);
+    assert.ok(midCascade.maxY <= 4.1, `coins must drop straight down from chute (<= 4.1), not shoot skyward: ${midCascade.maxY}`);
+    assert.ok(midCascade.showerQueue < 1320, `expected continuous non-stop flow (>180 dropped in 2.6s), got ${1500 - midCascade.showerQueue}`);
+    assert.ok(midCascade.bankMid > bankBefore, 'bank must count UP live as real coins drop from chute');
     await page.screenshot({ path: path.join(out, 'v2-desktop-win-shower.png') });
 
-    // 3. Verify flashing stops cleanly once shower coins finish!
-    await page.waitForFunction(() => !rig.wheel.celebrating && rig.wheel.winFlash === 0 && rig.wheel.match.every(v => !v), null, { timeout: 8000 });
-    await page.waitForTimeout(250);
-    const postWin = await page.evaluate(() => ({
+    // 3. Let the continuous real PhysX avalanche run another 4s — verify ZERO stalling!
+    await page.waitForTimeout(4000);
+    const flowCheck = await page.evaluate(() => ({
       celebrating: rig.wheel.celebrating,
-      busy: rig.wheel.busy,
       winFlash: rig.wheel.winFlash,
       match: rig.wheel.match,
+      bankNow: g.koi.treasure,
       showerQueue: g.koi.jackpot.showerQueue,
+      payoutQueue: g.koi.jackpot.payoutQueue,
+      won: rig.jackpotTable.won,
+      lost: rig.jackpotTable.lost,
       disks: rig.jackpotTable.disks.length,
     }));
-    console.log('Post-win quiet state:', postWin);
-    assert.equal(postWin.celebrating, false);
-    assert.equal(postWin.busy, false);
-    assert.equal(postWin.winFlash, 0);
-    assert.deepEqual(postWin.match, [false, false, false]);
+    console.log('Peak flow + flash calm check:', flowCheck);
+    assert.equal(flowCheck.celebrating, false, 'slot strobe must calm down after 4.5s even during huge pour');
+    assert.equal(flowCheck.winFlash, 0, 'flashing must stop cleanly');
+    const droppedMore = midCascade.showerQueue - flowCheck.showerQueue;
+    console.log('Non-stop coins dropped in 4s window:', droppedMore);
+    assert.ok(droppedMore >= 200, `expected continuous non-stop avalanche (no batch pauses!), got only ${droppedMore} in 4s`);
+    assert.ok(flowCheck.won + flowCheck.lost > 100, `real PhysX coins must cascade off front lip, got won=${flowCheck.won} lost=${flowCheck.lost}`);
+    assert.ok(flowCheck.bankNow > midCascade.bankMid, 'bank must keep climbing as more real coins drop');
+    await page.screenshot({ path: path.join(out, 'v2-desktop-cascade-flow.png') });
+
+    // Verify FULL coin + machine state persistence across a real browser refresh mid-avalanche!
+    const snapBytes = await page.evaluate(() => (localStorage.getItem('kr_machine_v1') || '').length);
+    const beforeReload = await page.evaluate(() => ({
+      bank: g.koi.treasure,
+      disks: rig.jackpotTable.disks.length,
+      won: rig.jackpotTable.won,
+      lost: rig.jackpotTable.lost,
+      showerQueue: g.koi.jackpot.showerQueue,
+      payoutQueue: g.koi.jackpot.payoutQueue,
+      upperFace: Number(rig.jackpotTable.upperFace.toFixed(2)),
+    }));
+    console.log('Before mid-avalanche reload:', { ...beforeReload, snapKB: +(snapBytes / 1024).toFixed(1) });
+    assert.ok(snapBytes > 1000 && snapBytes < 200000, `expected compact kr_machine_v1 snapshot, got ${snapBytes}B`);
+    await page.reload();
+    await page.waitForFunction(() => window.g?.words.length && window.rig?.jackpotStage, null, { timeout: 15000 });
+    const afterReload = await page.evaluate(() => ({
+      bank: g.koi.treasure,
+      disks: rig.jackpotTable.disks.length,
+      won: rig.jackpotTable.won,
+      lost: rig.jackpotTable.lost,
+      showerQueue: g.koi.jackpot.showerQueue,
+      payoutQueue: g.koi.jackpot.payoutQueue,
+      upperFace: Number(rig.jackpotTable.upperFace.toFixed(2)),
+    }));
+    console.log('After mid-avalanche reload:', afterReload);
+    assert.ok(Math.abs(afterReload.showerQueue - beforeReload.showerQueue) <= 25, `showerQueue must resume cleanly (${beforeReload.showerQueue} -> ${afterReload.showerQueue})`);
+    assert.ok(afterReload.won >= beforeReload.won && afterReload.won - beforeReload.won <= 20, `won counter must resume cleanly (${beforeReload.won} -> ${afterReload.won})`);
+    assert.ok(afterReload.lost >= beforeReload.lost && afterReload.lost - beforeReload.lost <= 20, `lost counter must resume cleanly (${beforeReload.lost} -> ${afterReload.lost})`);
+    assert.ok(afterReload.bank >= beforeReload.bank && afterReload.bank - beforeReload.bank <= 60, `BANK must resume without phantom jump (${beforeReload.bank} -> ${afterReload.bank})`);
+
+    // Flush remaining queue cleanly (testing unload safety) and verify exact balance + localStorage!
+    const postWin = await page.evaluate(() => {
+      g.koi.jackpot.flushPayout(g.koi);
+      return {
+        bank: g.koi.treasure,
+        savedCoins: Number(localStorage.getItem('kr_coins_v1')),
+        payoutQueue: g.koi.jackpot.payoutQueue,
+        showerQueue: g.koi.jackpot.showerQueue,
+        disks: rig.jackpotTable.disks.length,
+      };
+    });
+    console.log('Post-flush state:', postWin);
+    assert.equal(postWin.payoutQueue, 0);
+    assert.equal(postWin.showerQueue, 0);
+    assert.ok(postWin.bank >= bankBefore + 1500, `expected >= 1500 coins credited, got ${postWin.bank - bankBefore}`);
+    assert.equal(postWin.savedCoins, postWin.bank, 'localStorage kr_coins_v1 must match live bank');
     await page.screenshot({ path: path.join(out, 'v2-desktop-after-win.png') });
 
     // 4. Mobile 390x844

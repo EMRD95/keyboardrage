@@ -1,14 +1,17 @@
 import type { KoiRun } from './koi-engine.js';
+import type { JackpotTableSnapshot } from './jackpot-table.js';
 
 // Symbol IDs match slotSheet() in koi-festival-art.ts:
 // 0=Seven, 1=Clover, 2=Cherry, 3=BAR, 4=Bell, 5=Diamond
-// Each 12-stop strip has identical symbol counts {0:1, 1:2, 2:3, 3:2, 4:2, 5:2}
-// in distinct visual orderings. With uniform stops and adjacent-pair or triple
-// paylines, exact win probability is 564 / 1728 = 32.64% (~1 win in 3 spins).
+// Generous arcade 12-stop strips: identical counts {0:3, 1:1, 2:5, 3:1, 4:1, 5:1}
+// on all 3 reels. Under any-pair-or-triple payline:
+//   - Any win:      1056 / 1728 = 61.11% (~2 in 3 spins!)
+//   - Triple win:    156 / 1728 =  9.03% (~1 in 11 spins!)
+//   - 777 jackpot:    27 / 1728 =  1.56% (~1 in 64 spins!)
 export const JACKPOT_STRIPS: readonly (readonly number[])[] = [
-  [0, 2, 4, 1, 3, 5, 2, 4, 1, 3, 2, 5],
-  [0, 4, 2, 5, 3, 1, 2, 4, 3, 5, 1, 2],
-  [0, 3, 2, 1, 4, 2, 5, 3, 2, 4, 5, 1],
+  [0, 2, 4, 2, 1, 2, 0, 3, 2, 5, 2, 0],
+  [2, 0, 2, 3, 2, 0, 5, 1, 2, 4, 2, 0],
+  [5, 2, 4, 0, 2, 1, 2, 0, 3, 2, 0, 2],
 ];
 
 export const JACKPOT_WORD_WEIGHTS: readonly [number, number, number] = [78, 16, 6];
@@ -63,26 +66,52 @@ export type JackpotOutcome = {
 
 export function evaluateJackpotLine(a: number, b: number, c: number, mult: number): JackpotOutcome {
   const m = Math.max(1, Math.round(mult));
+  const scale = (base: number) => Math.round(base * m);
   if (a === b && b === c) {
     switch (a) {
-      case 0: return { kind: 'seven', match: [true, true, true], bank: 120 * m, drops: 0, shower: 76, koi: 3, towers: 2, bigWin: true, label: `777 +${120 * m}` };
-      case 1: return { kind: 'clover', match: [true, true, true], bank: 30 * m, drops: 0, shower: 46, koi: 2, towers: 1, bigWin: true, label: `+${30 * m} · 2 KOI` };
-      case 5: return { kind: 'diamond', match: [true, true, true], bank: 20 * m, drops: 0, shower: 36, koi: 1, towers: 0, bigWin: true, label: `+${20 * m} · KOI` };
-      case 3: return { kind: 'bar', match: [true, true, true], bank: 14 * m, drops: 0, shower: 30, koi: 0, towers: 1, bigWin: true, label: `+${14 * m} · TOWER` };
-      case 4: return { kind: 'bell', match: [true, true, true], bank: 10 * m, drops: 10, shower: 38, koi: 0, towers: 0, bigWin: true, label: `+${10 * m} · +10` };
-      default: return { kind: 'cherry', match: [true, true, true], bank: 6 * m, drops: 6, shower: 28, koi: 0, towers: 0, bigWin: true, label: `+${6 * m} · +6` };
+      case 0: return { kind: 'seven', match: [true, true, true], bank: scale(150), drops: 0, shower: 120, koi: 4, towers: 2, bigWin: true, label: `777 +${scale(150)}` };
+      case 1: return { kind: 'clover', match: [true, true, true], bank: scale(45), drops: 0, shower: 80, koi: 3, towers: 1, bigWin: true, label: `+${scale(45)} · 3 KR` };
+      case 5: return { kind: 'diamond', match: [true, true, true], bank: scale(30), drops: 0, shower: 64, koi: 2, towers: 0, bigWin: true, label: `+${scale(30)} · 2 KR` };
+      case 3: return { kind: 'bar', match: [true, true, true], bank: scale(22), drops: 0, shower: 54, koi: 1, towers: 1, bigWin: true, label: `+${scale(22)} · KR + TOWER` };
+      case 4: return { kind: 'bell', match: [true, true, true], bank: scale(16), drops: 12, shower: 54, koi: 0, towers: 0, bigWin: true, label: `+${scale(16)} · +12` };
+      default: return { kind: 'cherry', match: [true, true, true], bank: scale(10), drops: 8, shower: 44, koi: 0, towers: 0, bigWin: true, label: `+${scale(10)} · +8` };
     }
   }
-  const ab = a === b, bc = b === c;
-  if (ab || bc) {
-    const sym = ab ? a : b;
-    const match: [boolean, boolean, boolean] = [ab, true, bc];
-    if (sym === 0) return { kind: 'pair-seven', match, bank: 6 * m, drops: 0, shower: 22, koi: 0, towers: 0, bigWin: false, label: `+${6 * m}` };
-    if (sym === 1 || sym === 5) return { kind: 'pair-high', match, bank: 4 * m, drops: 0, shower: 16, koi: 0, towers: 0, bigWin: false, label: `+${4 * m}` };
-    return { kind: 'pair', match, bank: 3 * m, drops: 0, shower: 12, koi: 0, towers: 0, bigWin: false, label: `+${3 * m}` };
+  const ab = a === b, bc = b === c, ac = a === c;
+  if (ab || bc || ac) {
+    const sym = ab || ac ? a : b;
+    const match: [boolean, boolean, boolean] = [ab || ac, ab || bc, ac || bc];
+    if (sym === 0) return { kind: 'pair-seven', match, bank: scale(10), drops: 0, shower: 34, koi: 0, towers: 0, bigWin: false, label: `+${scale(10)}` };
+    if (sym === 1 || sym === 5) return { kind: 'pair-high', match, bank: scale(6), drops: 0, shower: 26, koi: 0, towers: 0, bigWin: false, label: `+${scale(6)}` };
+    return { kind: 'pair', match, bank: scale(4), drops: 0, shower: 20, koi: 0, towers: 0, bigWin: false, label: `+${scale(4)}` };
   }
   return { kind: 'miss', match: [false, false, false], bank: 0, drops: 0, shower: 0, koi: 0, towers: 0, bigWin: false, label: '' };
 }
+
+const COINS_STORAGE_KEY = 'kr_coins_v1';
+const MACHINE_STORAGE_KEY = 'kr_machine_v1';
+
+export type JackpotMachineSnapshot = {
+  v: 1;
+  coins: number;
+  words: number;
+  streak: number;
+  pending: number;
+  marked: number;
+  towers: number;
+  spins: number;
+  wins: number;
+  totalBankWon: number;
+  streaks: number;
+  showerQueue: number;
+  payoutQueue: number;
+  activeWpm: number;
+  activeMult: number;
+  stakeQueue: { wpm: number; mult: number }[];
+  history: string[];
+  reels: [number, number, number];
+  table: JackpotTableSnapshot;
+};
 
 export class JackpotState {
   sfx = 0.7;
@@ -95,6 +124,9 @@ export class JackpotState {
   totalBankWon = 0;
   streaks = 0;
   showerQueue = 0;
+  // Exact 1-to-1 winning payout queue: every won coin genuinely drops from the top chute
+  // as a real PhysX coin and counts UP into r.treasure as it leaves the chute!
+  payoutQueue = 0;
   celebrating = false;
   lastOutcome?: JackpotOutcome;
   notice = '';
@@ -110,6 +142,101 @@ export class JackpotState {
         if (Number.isFinite(v)) this.sfx = Math.min(1, Math.max(0, v)) / 100;
       }
     } catch { /* Defaults stay active if storage is blocked. */ }
+  }
+
+  loadCoins(fallback = JACKPOT_START_BANK) {
+    try {
+      const raw = this.store?.getItem(COINS_STORAGE_KEY);
+      if (raw !== null && raw !== undefined) {
+        const n = Number(raw);
+        if (Number.isFinite(n) && n >= 0) return Math.floor(n);
+      }
+    } catch { /* Ignore blocked storage. */ }
+    return fallback;
+  }
+
+  saveCoins(amount: number) {
+    const clean = Math.max(0, Math.floor(Number.isFinite(amount) ? amount : 0));
+    try { this.store?.setItem(COINS_STORAGE_KEY, String(clean)); } catch { /* Ignore. */ }
+  }
+
+  loadMachineSnapshot(): JackpotMachineSnapshot | undefined {
+    try {
+      const raw = this.store?.getItem(MACHINE_STORAGE_KEY);
+      if (!raw) return undefined;
+      const snap = JSON.parse(raw) as Partial<JackpotMachineSnapshot>;
+      if (!snap || snap.v !== 1 || !snap.table || snap.table.v !== 1 || !Array.isArray(snap.table.disks)) return undefined;
+      if (!Number.isFinite(snap.coins) || (snap.coins as number) < 0) return undefined;
+      return snap as JackpotMachineSnapshot;
+    } catch {
+      return undefined;
+    }
+  }
+
+  saveMachineSnapshot(r: KoiRun, table: JackpotTableSnapshot, reels: [number, number, number]) {
+    const cleanCoins = Math.max(0, Math.floor(Number.isFinite(r.treasure) ? r.treasure : 0));
+    const snap: JackpotMachineSnapshot = {
+      v: 1,
+      coins: cleanCoins,
+      words: Math.max(0, Math.floor(r.words || 0)),
+      streak: Math.max(0, Math.floor(r.streak || 0)),
+      pending: Math.max(0, Math.floor(r.pending || 0)),
+      marked: Math.max(0, Math.floor(r.marked || 0)),
+      towers: Math.max(0, Math.floor(r.towers || 0)),
+      spins: Math.max(0, Math.floor(r.spins || 0)),
+      wins: Math.max(0, Math.floor(this.wins || 0)),
+      totalBankWon: Math.max(0, Math.floor(this.totalBankWon || 0)),
+      streaks: Math.max(0, Math.floor(this.streaks || 0)),
+      showerQueue: Math.max(0, Math.floor(this.showerQueue || 0)),
+      payoutQueue: Math.max(0, Math.floor(this.payoutQueue || 0)),
+      activeWpm: Math.max(0, Math.floor(this.activeWpm || 0)),
+      activeMult: Math.max(1, Math.floor(this.activeMult || 1)),
+      stakeQueue: this.stakeQueue.slice(0, 8),
+      history: this.history.slice(0, 6),
+      reels: [reels[0] || 0, reels[1] || 0, reels[2] || 0],
+      table,
+    };
+    try {
+      this.store?.setItem(MACHINE_STORAGE_KEY, JSON.stringify(snap));
+      this.store?.setItem(COINS_STORAGE_KEY, String(cleanCoins));
+    } catch { /* Ignore quota/blocked storage. */ }
+  }
+
+  restoreState(snap: JackpotMachineSnapshot, r: KoiRun) {
+    r.treasure = Math.max(0, Math.floor(snap.coins || 0));
+    r.words = Math.max(0, Math.floor(snap.words || 0));
+    r.streak = Math.max(0, Math.floor(snap.streak || 0));
+    r.pending = Math.max(0, Math.floor(snap.pending || 0));
+    r.marked = Math.max(0, Math.floor(snap.marked || 0));
+    r.towers = Math.max(0, Math.floor(snap.towers || 0));
+    r.spins = Math.max(0, Math.floor(snap.spins || 0));
+    this.wins = Math.max(0, Math.floor(snap.wins || 0));
+    this.totalBankWon = Math.max(0, Math.floor(snap.totalBankWon || 0));
+    this.streaks = Math.max(0, Math.floor(snap.streaks || 0));
+    this.showerQueue = Math.max(0, Math.floor(snap.showerQueue || 0));
+    this.payoutQueue = Math.max(0, Math.floor(snap.payoutQueue || 0));
+    this.activeWpm = Math.max(0, Math.floor(snap.activeWpm || 0));
+    this.activeMult = Math.max(1, Math.floor(snap.activeMult || 1));
+    this.stakeQueue.length = 0;
+    if (Array.isArray(snap.stakeQueue)) {
+      for (const s of snap.stakeQueue.slice(0, 8)) {
+        if (s && Number.isFinite(s.wpm) && Number.isFinite(s.mult)) this.stakeQueue.push({ wpm: s.wpm, mult: Math.max(1, s.mult) });
+      }
+    }
+    this.history.length = 0;
+    if (Array.isArray(snap.history)) {
+      for (const h of snap.history.slice(0, 6)) if (typeof h === 'string') this.history.push(h);
+    }
+    this.revision++;
+  }
+
+  flushPayout(r: KoiRun) {
+    if (this.payoutQueue > 0) {
+      r.collect(this.payoutQueue);
+      this.payoutQueue = 0;
+    }
+    this.showerQueue = 0;
+    this.saveCoins(r.treasure);
   }
 
   setSfx(v: number) {
@@ -166,6 +293,7 @@ export class JackpotState {
     this.activeWpm = 0;
     this.activeMult = 1;
     this.showerQueue = 0;
+    this.payoutQueue = 0;
     this.celebrating = false;
     this.notice = '';
     this.noticeMs = 0;
@@ -175,7 +303,7 @@ export class JackpotState {
 }
 
 export class JackpotSlots {
-  // Start on a clean non-matching line: 7 | Bell | Cherry.
+  // Start on a clean non-matching line: 7 | Clover | Bell.
   position = [0, 7, 2];
   velocity = [0, 0, 0];
   match: [boolean, boolean, boolean] = [false, false, false];
@@ -247,12 +375,16 @@ export class JackpotSlots {
       this.velocity[0] = this.velocity[1] = this.velocity[2] = 0;
       const pouring = (r.jackpot?.showerQueue ?? 0) > 0;
       if (this.celebrating) {
-        // Keep flashing ONLY while celebratory coins are falling (+ brief 0.45s settle grace),
-        // capped at 3.8s so it always stops cleanly and never blinks forever!
-        const timedOut = this.age >= 2.0 + 3.8;
-        if (!pouring || timedOut) {
+        // Keep celebrating while won coins drop from the top chute (small/medium wins end right
+        // after their last real coin drops; huge 1,500+ pours calm the flash after 4.5s while the
+        // real PhysX coins continue streaming peacefully down both decks!).
+        const flashDone = this.age >= 2.0 + 4.5;
+        if (!pouring || flashDone) {
           this.settleLeft = Math.max(0, this.settleLeft - clamped);
-          if (this.settleLeft <= 0 || timedOut) {
+          if (this.settleLeft <= 0 || flashDone) {
+            if (!pouring && r.jackpot && r.jackpot.payoutQueue > 0) {
+              r.jackpot.flushPayout(r);
+            }
             this.celebrating = false;
             this.match = [false, false, false];
             if (r.jackpot) r.jackpot.celebrating = false;
@@ -295,7 +427,6 @@ export class JackpotSlots {
     this.match = outcome.match;
     this.result = outcome.label || 'NO MATCH';
     if (outcome.kind !== 'miss') {
-      if (outcome.bank) r.collect(outcome.bank);
       if (outcome.drops) r.pending += outcome.drops;
       if (outcome.koi) {
         r.marked += outcome.koi;
@@ -303,9 +434,15 @@ export class JackpotSlots {
       }
       if (outcome.towers) r.towers += outcome.towers;
       if (r.jackpot) {
-        // Cap queued visual shower coins so back-to-back wins stay super snappy.
-        r.jackpot.showerQueue = Math.min(90, r.jackpot.showerQueue + outcome.shower);
+        // Queue ALL won coins (e.g. full 1,500!) as real PhysX drops falling vertically
+        // from the top chute onto the upper deck and traveling down the real two-deck route!
+        if (outcome.bank) {
+          r.jackpot.payoutQueue += outcome.bank;
+          r.jackpot.showerQueue += outcome.bank;
+        }
         r.jackpot.celebrating = true;
+      } else if (outcome.bank) {
+        r.collect(outcome.bank);
       }
       this.celebrating = true;
       this.settleLeft = outcome.bigWin ? 0.65 : 0.45;

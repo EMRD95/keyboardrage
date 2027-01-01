@@ -3,7 +3,9 @@ import { giftSheet, gallery, festivalPanel, lanterns, slotSheet } from './koi-fe
 import { JACKPOT_START_BANK, JackpotSlots, JackpotState } from './jackpot.js';
 import { JackpotCabinet, createJackpotGallery, jackpotLayout, jackpotMarquee } from './jackpot-slots.js';
 import { JackpotTable } from './jackpot-table.js';
+import { INITIAL_JACKPOT_TABLE } from './jackpot-init.js';
 import { JackpotStage } from './jackpot-stage.js';
+import { krConsolePlate, krGuide } from './jackpot-art.js';
 import * as THREE from 'three';
 import type { ThreeThemeContext, ThreeThemeRuntime, ThreeThemeResizeInfo } from './themes/types.js';
 import { Wings, housings } from './koi-wings.js';
@@ -34,17 +36,21 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
   const meter=new Panel(group,-53), prompt=new Panel(group,-52), counter=new Panel(group,-50);
   const fuse=new Panel(group,-51,'koi-fuse');
   const pusherParam=new URLSearchParams(location.search).get('pusher');
-  if(pusherParam==='5' && !r.jackpot){
+  const isLegacy=pusherParam==='3' || pusherParam==='4';
+  if(!isLegacy && !r.jackpot){
     let store:Storage|undefined;
     try{store=window.localStorage;}catch{/* Storage blocked. */}
     r.jackpot=new JackpotState(store);
-    if(r.words===0 && r.treasure===20)r.treasure=JACKPOT_START_BANK;
+    r.pace.turbo=true;
+    r.treasure=r.jackpot.loadCoins(JACKPOT_START_BANK);
   } else if(pusherParam==='4' && !r.festival){
     let store:Storage|undefined;
     try{store=window.localStorage;}catch{/* Storage blocked. */}
     r.festival=new Festival(store);
   }
   const jackpot=r.jackpot;
+  const savedSnap=jackpot?.loadMachineSnapshot();
+  if(jackpot && savedSnap)jackpot.restoreState(savedSnap,r);
   const festival=jackpot?undefined:r.festival;
   const sheet=festival?giftSheet():undefined;
   const album=sheet && festival?gallery(sheet,festival):undefined;
@@ -52,15 +58,29 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
   const lamps=festival?new Panel(group,-86):undefined;
   let lastLamps='';
   const gauge=new Gauge(group);
-  const effects=new Feedback(group);
+  const effects=new Feedback(group,!!jackpot);
   const table=jackpot?undefined:new KoiTable(world,(x,value)=>{r.collect(value);effects.collect(x,value);});
-  const jackpotTable=jackpot?new JackpotTable(world,(x,value)=>{r.collect(value);effects.collect(x,value);}):undefined;
-  const jackpotStage=jackpot?new JackpotStage(ctx.renderer,art):undefined;
+  const jackpotTable=jackpot?new JackpotTable(world,(x,value)=>{r.collect(value);effects.collect(x,value);},savedSnap?.table ?? INITIAL_JACKPOT_TABLE):undefined;
+  let saveTimer=0;
+  const jackpotStage=jackpot?new JackpotStage(ctx.renderer):undefined;
   const activeTable=jackpotTable??table!;
   festival?.decorate(table!);
   const pin=jackpot?undefined:new PinBoard();
   const wheel=jackpot?new JackpotSlots():festival?new Slots():new Wheel();
-  const jackpotCab=jackpot?new JackpotCabinet(group,art.sakura):undefined;
+  if(jackpot && savedSnap && wheel instanceof JackpotSlots && Array.isArray(savedSnap.reels) && savedSnap.reels.length===3){
+    wheel.position=savedSnap.reels.map(v=>Number.isFinite(v)?((v%12)+12)%12:0);
+  }
+  const persistSession=()=>{
+    if(!jackpot || !jackpotTable || !(wheel instanceof JackpotSlots))return;
+    jackpot.saveMachineSnapshot(r,jackpotTable.snapshot(),[wheel.position[0],wheel.position[1],wheel.position[2]]);
+  };
+  const onVisibility=()=>{if(document.visibilityState==='hidden')persistSession();};
+  if(jackpot){
+    window.addEventListener('beforeunload',persistSession);
+    window.addEventListener('pagehide',persistSession);
+    document.addEventListener('visibilitychange',onVisibility);
+  }
+  const jackpotCab=jackpot?new JackpotCabinet(group):undefined;
   if(jackpotTable && jackpotCab && jackpotStage){
     jackpotTable.onWordMint=(m,target)=>{
       const p=jackpotStage.projectPoint(target.x,target.y,target.z,frame.w,frame.h);
@@ -95,7 +115,7 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
       };
     }
     document.getElementById('game')!.append(controls);
-    tilt.onclick=()=>{if(activeTable.tilt()){tilt!.classList.remove('pulse');void tilt!.offsetWidth;tilt!.classList.add('pulse');}};
+    tilt.onclick=()=>{if(activeTable.tilt()){effects.tilt();tilt!.classList.remove('pulse');void tilt!.offsetWidth;tilt!.classList.add('pulse');}};
     hold.addEventListener('pointerdown',()=>{activeTable.hold(true);hold!.classList.add('active');});
     for(const ev of ['pointerup','pointerleave','pointercancel'])hold.addEventListener(ev,release);
     window.addEventListener('blur',release);
@@ -157,7 +177,7 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
     }
     syncPace();
     if(jackpot && wheel instanceof JackpotSlots){
-      const jKey=`${jackpot.revision}:${jackpot.showerQueue>0?1:0}:${wheel.busy}:${wheel.result}:${wheel.lastMult}:${Math.floor(r.pace.elapsed/100)}:${r.pace.average||r.pace.wpm}:${!!r.warning}:${r.lastCost}:${r.receipt?.text??''}:${r.pending}:${wheel.winFlash>0.05?1:0}`;
+      const jKey=`${jackpot.revision}:${jackpot.showerQueue}:${wheel.busy}:${wheel.result}:${wheel.lastMult}:${Math.floor(r.pace.progressMs/100)}:${Math.round(r.pace.boost*10)}:${r.pace.average||r.pace.wpm}:${!!r.warning}:${r.lastCost}:${r.receipt?.text??''}:${r.pending}:${wheel.winFlash>0.05?1:0}`;
       if(jKey!==lastSign){
         jackpotBook?.update();
         sign.draw(sw,sh,resolution,(c,w,h)=>jackpotMarquee(c,w,h,r,wheel));
@@ -175,13 +195,13 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
         lastSign=key;
       }
     }
-    const pct=jackpot?(r.dirty?0:Math.min(1,r.pace.elapsed/15000)):(r.rush>0?r.rush/DURATION:r.charge);
+    const pct=jackpot?(r.dirty?0:Math.min(1,r.pace.progressMs/15000)):(r.rush>0?r.rush/DURATION:r.charge);
     meter.place(cx,signTop+sh*.924,pct*sw,Math.max(2,sh*.055));
     const stamp=`${r.words}:${r.streak}:${r.treasure}`;
     if (stamp!==lastCount) {
       const cw=jackpot?Math.min(near*.52,w*(narrow?.9:.42)):near*(narrow?.96:.63);
       const ch=jackpot?Math.min(h*.075,cw*.18):Math.min((h-front)*.91,cw*.24);
-      counter.draw(cw,ch,resolution,(c,w,h)=>consolePlate(c,w,h,r));
+      counter.draw(cw,ch,resolution,(c,w,h)=>jackpot?krConsolePlate(c,w,h,r):consolePlate(c,w,h,r));
       counter.place(cx,jackpot?h-ch*.56:front+(h-front)*.5,cw,ch);
       lastCount=stamp;
     }
@@ -191,7 +211,7 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
     gauge.place(f.x*w,f.y*h,pw,ph,r,dt,motion.matches);
     const state=`${pw}:${r.dirty}:${!!r.warning}:${r.lastCost}:${r.value(r.tier)}`;
     if (state!==lastHint) {
-      prompt.draw(pw,ph,resolution,(c,w,h)=>guide(c,w,h,art,r));
+      prompt.draw(pw,ph,resolution,(c,w,h)=>jackpot?krGuide(c,w,h,r):guide(c,w,h,art,r));
       lastHint=state;
     }
     prompt.place(f.x*w,f.y*h,pw,ph);
@@ -200,7 +220,7 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
     if(metal && table)metal.update(table,motion.matches);
     if(jackpotStage && jackpotTable && wheel instanceof JackpotSlots){
       jackpotCab?.updateFlying(dt,(wx,wz,tier)=>{jackpotTable.spawnWordCoin(wx,wz,tier);});
-      jackpotStage.sync(dt,jackpotTable,wheel,motion.matches);
+      jackpotStage.sync(dt,jackpotTable,wheel,motion.matches,ev=>effects.coinEvent(ev));
     }
   }
   function resize(s:ThreeThemeResizeInfo) {
@@ -221,8 +241,8 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
       motor.draw(frame.near,frame.unit*.72,resolution,(c,w,h)=>blade(c,w,h,art));
       metal?.resize(frame);
     }
-    meter.draw(32,8,1,(c,w,h)=>{c.fillStyle='#ffed87';c.fillRect(0,0,w,h);});
-    fuse.draw(32,8,1,(c,w,h)=>{c.fillStyle='#ffae48';c.fillRect(0,0,w,h);});
+    meter.draw(32,8,1,(c,w,h)=>{c.fillStyle=jackpot?'#7df9ff':'#ffed87';c.fillRect(0,0,w,h);});
+    fuse.draw(32,8,1,(c,w,h)=>{c.fillStyle=jackpot?'#b684ff':'#ffae48';c.fillRect(0,0,w,h);});
     lastSign=lastCount=lastHint='';
     sync();
   }
@@ -231,6 +251,7 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
     setVisible(value){
       document.body.classList.toggle('lantern-festival',value && !!festival);
       document.body.classList.toggle('koi-jackpot',value && !!jackpot);
+      if(controls)controls.hidden=!value;
       group.visible=value;if(!value){effects.hide(r);release();}
     },
     resetEffects(){effects.reset(r);},
@@ -241,10 +262,21 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
       pin?.update(dt,r);
       if(jackpotTable)jackpotTable.update(dt,r,frame.narrow);
       else table?.update(dt,r,frame);
+      if(jackpot){
+        saveTimer+=dt;
+        if(saveTimer>=0.9){
+          saveTimer=0;
+          persistSession();
+        }
+      }
       effects.update(dt,frame,r,table,motion.matches,pin,wheel,jackpotTable?.built??0);
       sync(dt);
     },
     dispose(){
+      window.removeEventListener('beforeunload',persistSession);
+      window.removeEventListener('pagehide',persistSession);
+      document.removeEventListener('visibilitychange',onVisibility);
+      persistSession();
       window.clearTimeout(clawTimer);window.removeEventListener('blur',release);
       controls?.remove();lamps?.dispose();album?.dispose();jackpotBook?.dispose();jackpotCab?.dispose();jackpotStage?.dispose();
       document.body.classList.remove('lantern-festival','koi-jackpot');

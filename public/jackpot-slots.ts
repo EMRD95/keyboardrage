@@ -1,12 +1,14 @@
 import * as THREE from 'three';
-import { slotSheet } from './koi-festival-art.js';
 import { gradient, letters, light, type Frame, type Pen } from './koi-art.js';
 import { Panel } from './koi-panel.js';
 import { JACKPOT_STRIPS, JACKPOT_TIERS, jackpotStake, type JackpotSlots, type JackpotState } from './jackpot.js';
 import { TRIAL, type KoiRun } from './koi-engine.js';
+import { slotSheet } from './koi-festival-art.js';
+import { krFlyingCoinCanvas } from './jackpot-art.js';
 
-const GOLD = ['#6e310c', '#efb143', '#fff4ba', '#be721d', '#632c0a', '#ffd26b', '#7e4214'];
-const LACQUER = ['#1f0708', '#6e140b', '#c93314', '#580b0d', '#220508'];
+const CHROME = ['#3b495e', '#b6c9de', '#f2f7ff', '#7d92ab', '#2a3447', '#cfe3f5', '#4a5a73'];
+const CHASSIS = ['#05070e', '#0c111e', '#141c30', '#0a0f1c', '#04060b'];
+const NEON_RIM = ['#7df9ff', '#9ec5ff', '#b684ff'];
 
 // Computes the grand wide slot backglass occupying the upper ~40% of the screen so the
 // ENTIRE two-deck 3D coin pusher (rear chute, upper moving shelf, waterfall drop, lower deck,
@@ -42,106 +44,103 @@ function drawCabinet(c: Pen, r: SlotRect) {
   c.shadowColor = '#000c';
   c.shadowBlur = Math.min(34, h * 0.09);
   c.shadowOffsetY = 8;
-  c.fillStyle = gradient(c, 0, 0, w, h, GOLD);
+  c.fillStyle = gradient(c, 0, 0, w, h, NEON_RIM);
   c.beginPath();
   c.roundRect(4, 4, w - 8, h - 8, rad);
   c.fill();
   c.restore();
 
-  // Lacquered crimson outer body + inner brushed brass bezel.
-  c.fillStyle = gradient(c, 0, 0, w, h, LACQUER);
+  // Matte obsidian carbon body with subtle glassmorphic sheen.
+  c.fillStyle = gradient(c, 0, 0, 0, h, CHASSIS);
   c.beginPath();
-  c.roundRect(9, 9, w - 18, h - 18, Math.max(8, rad - 4));
+  c.roundRect(7, 7, w - 14, h - 14, Math.max(8, rad - 3));
   c.fill();
 
-  // Slim brushed-brass crown arch tucked cleanly above the reel aperture without fighting top words.
+  // Sleek titanium crown badge above the reel aperture.
   if (!narrow && winTop > 44) {
-    const crownW = Math.min(w * 0.22, 138);
-    const crownH = 22;
+    const crownW = Math.min(w * 0.24, 152);
+    const crownH = 21;
     const crownY = 8;
-    c.fillStyle = gradient(c, 0, crownY, 0, crownY + crownH, GOLD);
+    c.fillStyle = gradient(c, w / 2 - crownW / 2, crownY, w / 2 + crownW / 2, crownY, NEON_RIM);
     c.beginPath();
     c.roundRect(w / 2 - crownW / 2, crownY, crownW, crownH, crownH * 0.48);
     c.fill();
-    c.fillStyle = gradient(c, 0, crownY + 2, 0, crownY + crownH - 2, LACQUER);
+    c.fillStyle = '#070b14';
     c.beginPath();
-    c.roundRect(w / 2 - crownW / 2 + 2.5, crownY + 2.5, crownW - 5, crownH - 5, crownH * 0.42);
+    c.roundRect(w / 2 - crownW / 2 + 2, crownY + 2, crownW - 4, crownH - 4, crownH * 0.42);
     c.fill();
-    letters(c, '777', w / 2, crownY + crownH * 0.53, crownH * 0.66, '#ffe9a4', 900, 2);
+    letters(c, 'KEYBOARDRAGE', w / 2, crownY + crownH * 0.54, crownH * 0.46, '#e8f9ff', 800, 2);
   }
 
-  // Beveled brass aperture around the three drums.
-  c.fillStyle = gradient(c, 0, winTop - 6, 0, winTop + winH + 6, GOLD);
+  // Brushed chrome inner aperture framing the three drums.
+  c.fillStyle = gradient(c, 0, winTop - 4, 0, winTop + winH + 4, CHROME);
   c.beginPath();
-  c.roundRect(winX - 6, winTop - 6, winW + 12, winH + 12, 12);
+  c.roundRect(winX - 4, winTop - 4, winW + 8, winH + 8, 12);
   c.fill();
-  c.fillStyle = '#030d14';
+  c.fillStyle = '#04070f';
   c.beginPath();
   c.roundRect(winX - 1, winTop - 1, winW + 2, winH + 2, 8);
   c.fill();
 
-  // Vertical warm brass marquee bulbs lining both crimson side pillars.
-  const bulbR = Math.max(2.8, Math.min(5, winX * 0.16));
+  // Sleek alternating electric cyan / ultraviolet LED nodes on both pillars.
+  const bulbR = Math.max(2.6, Math.min(4.2, winX * 0.14));
   const count = narrow ? 5 : 6;
   for (const bx of [winX * 0.48, w - winX * 0.48]) {
     for (let i = 0; i < count; i++) {
       const by = winTop + (winH * (i + 0.5)) / count;
-      c.fillStyle = '#2d1108';
-      c.beginPath(); c.arc(bx, by, bulbR * 1.35, 0, Math.PI * 2); c.fill();
-      light(c, bx, by, bulbR * 3.0, '#ffb83cb8', '#ff7b0000');
-      const g = c.createRadialGradient(bx - bulbR * 0.25, by - bulbR * 0.25, bulbR * 0.1, bx, by, bulbR);
-      g.addColorStop(0, '#fffdf0'); g.addColorStop(0.55, '#ffe68e'); g.addColorStop(1, '#e87e0c');
-      c.fillStyle = g;
+      const cyan = i % 2 === 0;
+      light(c, bx, by, bulbR * 3.0, cyan ? '#7df9ff88' : '#b684ff88', '#00000000');
+      c.fillStyle = cyan ? '#d6feff' : '#efe3ff';
       c.beginPath(); c.arc(bx, by, bulbR, 0, Math.PI * 2); c.fill();
     }
   }
 }
 
-function drawStakePlaque(c: Pen, w: number, h: number, wpm: number, mult: number, elapsed: number, dirty: boolean, activeMult: number, busy: boolean) {
-  c.fillStyle = gradient(c, 0, 0, w, h, GOLD);
+function drawStakePlaque(c: Pen, w: number, h: number, wpm: number, mult: number, progressMs: number, boost: number, dirty: boolean, activeMult: number, busy: boolean) {
+  const turboOn = !dirty && boost > 1.15;
+  c.fillStyle = gradient(c, 0, 0, w, h, turboOn ? ['#4dffb5', '#7df9ff', '#b684ff'] : ['rgba(125,249,255,0.55)', 'rgba(255,255,255,0.22)', 'rgba(182,132,255,0.55)']);
   c.beginPath(); c.roundRect(0, 0, w, h, 14); c.fill();
-  c.fillStyle = gradient(c, 0, 0, 0, h, ['#041520', '#0a2934', '#04141d']);
-  c.beginPath(); c.roundRect(3, 3, w - 6, h - 6, 11); c.fill();
+  c.fillStyle = gradient(c, 0, 0, 0, h, ['#070b14', '#0d1322', '#060912']);
+  c.beginPath(); c.roundRect(2, 2, w - 4, h - 4, 12); c.fill();
 
   const cx = w / 2;
-  // Compact top icon: flame/multiplier badge.
   const shownMult = busy ? activeMult : mult;
-  if (busy) light(c, cx, h * 0.25, w * 0.44, '#ffbe3955', '#ff920000');
-  letters(c, '×' + shownMult, cx, h * 0.26, Math.min(w * 0.38, h * 0.19), busy ? '#fff3a8' : '#ffd26b', 900);
-  letters(c, `${wpm}`, cx, h * 0.45, Math.min(w * 0.24, h * 0.11), '#8ff4ea', 800);
-  letters(c, 'WPM', cx, h * 0.54, Math.min(w * 0.12, h * 0.055), '#7fb3b8', 700, 1);
+  if (busy || turboOn) light(c, cx, h * 0.25, w * 0.44, turboOn ? '#4dffb544' : '#7df9ff44', '#00000000');
+  letters(c, '×' + shownMult, cx, h * 0.26, Math.min(w * 0.38, h * 0.19), busy || turboOn ? '#4dffb5' : '#ffd478', 900);
+  letters(c, `${wpm}`, cx, h * 0.45, Math.min(w * 0.24, h * 0.11), '#7df9ff', 800);
+  letters(c, 'WPM', cx, h * 0.54, Math.min(w * 0.12, h * 0.055), '#95a4be', 700, 1);
 
-  // 15-second clean streak bar with 2.5s notches.
   const bw = w * 0.72, bh = Math.max(8, h * 0.055), bx = cx - bw / 2, by = h * 0.65;
-  c.fillStyle = '#07222c';
+  c.fillStyle = '#0e1628';
   c.beginPath(); c.roundRect(bx, by, bw, bh, bh / 2); c.fill();
-  const pct = dirty ? 0 : Math.min(1, Math.max(0, elapsed / TRIAL));
+  const pct = dirty ? 0 : Math.min(1, Math.max(0, progressMs / TRIAL));
   if (pct > 0) {
-    c.fillStyle = gradient(c, bx, 0, bx + bw, 0, ['#38d9cf', '#ffcf58', '#ff6438']);
+    c.fillStyle = gradient(c, bx, 0, bx + bw, 0, turboOn ? ['#4dffb5', '#7df9ff', '#ffdf6b'] : ['#7df9ff', '#b684ff', '#4dffb5']);
     c.beginPath(); c.roundRect(bx, by, bw * pct, bh, bh / 2); c.fill();
   }
-  c.strokeStyle = '#ffd98566'; c.lineWidth = 1;
+  c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = 1;
   for (let i = 1; i < 6; i++) {
     const nx = bx + (bw * i) / 6;
     c.beginPath(); c.moveTo(nx, by + 1); c.lineTo(nx, by + bh - 1); c.stroke();
   }
-  letters(c, `${(elapsed / 1000).toFixed(1)}s / 15s`, cx, h * 0.78, Math.min(w * 0.13, h * 0.058), dirty ? '#ff8e70' : '#ffefc8', 700);
-  letters(c, '1/3', cx, h * 0.89, Math.min(w * 0.13, h * 0.058), '#8bece0', 800);
+  const barLabel = turboOn ? `⚡ ${boost.toFixed(1)}× · ${(progressMs / 1000).toFixed(1)}s` : `${(progressMs / 1000).toFixed(1)}s / 15s`;
+  letters(c, barLabel, cx, h * 0.78, Math.min(w * 0.125, h * 0.056), dirty ? '#ff4d6d' : turboOn ? '#4dffb5' : '#f8f8f2', 700);
+  letters(c, '61%', cx, h * 0.89, Math.min(w * 0.13, h * 0.058), '#4dffb5', 800);
 }
 
 function drawPayPlaque(c: Pen, w: number, h: number, sheet: HTMLCanvasElement, mult: number) {
-  c.fillStyle = gradient(c, 0, 0, w, h, GOLD);
+  c.fillStyle = gradient(c, 0, 0, w, h, ['rgba(182,132,255,0.55)', 'rgba(255,255,255,0.22)', 'rgba(125,249,255,0.55)']);
   c.beginPath(); c.roundRect(0, 0, w, h, 14); c.fill();
-  c.fillStyle = gradient(c, 0, 0, 0, h, ['#041520', '#0a2934', '#04141d']);
-  c.beginPath(); c.roundRect(3, 3, w - 6, h - 6, 11); c.fill();
+  c.fillStyle = gradient(c, 0, 0, 0, h, ['#070b14', '#0d1322', '#060912']);
+  c.beginPath(); c.roundRect(2, 2, w - 4, h - 4, 12); c.fill();
 
   const rows: [number, string, string][] = [
-    [0, `${120 * mult}`, '#ffe688'],
-    [1, `${30 * mult}`, '#8df5a0'],
-    [5, `${20 * mult}`, '#88ecff'],
-    [3, `${14 * mult}`, '#ffde99'],
-    [4, `${10 * mult}`, '#ffd366'],
-    [2, `${6 * mult}`, '#ff9f94'],
+    [0, `${150 * mult}`, '#ffd478'],
+    [1, `${45 * mult}`, '#4dffb5'],
+    [5, `${30 * mult}`, '#7df9ff'],
+    [3, `${22 * mult}`, '#e6edf7'],
+    [4, `${16 * mult}`, '#b684ff'],
+    [2, `${10 * mult}`, '#ff708c'],
   ];
   const padY = h * 0.075;
   const rowH = (h - padY * 2 - h * 0.14) / rows.length;
@@ -149,19 +148,18 @@ function drawPayPlaque(c: Pen, w: number, h: number, sheet: HTMLCanvasElement, m
     const ry = padY + idx * rowH + rowH * 0.5;
     const icon = Math.min(rowH * 0.78, w * 0.25);
     c.drawImage(sheet, sym * 128, 0, 128, 128, w * 0.12, ry - icon / 2, icon, icon);
-    letters(c, '×3', w * 0.12 + icon + w * 0.09, ry, Math.min(rowH * 0.42, w * 0.12), '#9bc2c7', 700);
+    letters(c, '×3', w * 0.12 + icon + w * 0.09, ry, Math.min(rowH * 0.42, w * 0.12), '#9aa8c0', 700);
     c.textAlign = 'right';
     c.fillStyle = col;
     c.font = `800 ${Math.min(rowH * 0.56, w * 0.165)}px Inter, sans-serif`;
     c.textBaseline = 'middle';
     c.fillText(val, w * 0.9, ry);
   });
-  // Pair row at bottom.
   const py = h - h * 0.11;
-  c.strokeStyle = '#ffcf7444'; c.lineWidth = 1;
+  c.strokeStyle = 'rgba(255,255,255,0.14)'; c.lineWidth = 1;
   c.beginPath(); c.moveTo(w * 0.1, py - h * 0.065); c.lineTo(w * 0.9, py - h * 0.065); c.stroke();
   c.textAlign = 'center';
-  letters(c, `2× → ${3 * mult}+`, w / 2, py, Math.min(w * 0.15, h * 0.068), '#ffe9b8', 800);
+  letters(c, `2× → ${4 * mult}+`, w / 2, py, Math.min(w * 0.15, h * 0.068), '#f8f8f2', 800);
 }
 
 // Single-draw-call GPU shader for all three huge curved 3D slot drums,
@@ -210,16 +208,16 @@ void main() {
   float lx = fract(x3);
   float ly = vUv.y;
 
-  // Vertical brass separators between reels.
-  if (col > 0 && lx < 0.036 || col < 2 && lx > 0.964) {
-    float g = smoothstep(0.0, 0.018, col > 0 ? lx : 1.0 - lx);
-    vec3 brass = mix(vec3(0.32, 0.15, 0.04), vec3(1.0, 0.85, 0.45), 0.55 + 0.35 * sin(ly * 3.14159));
-    gl_FragColor = vec4(brass * (0.65 + 0.35 * g), 1.0);
+  // Vertical brushed chrome dividers between reels.
+  if (col > 0 && lx < 0.032 || col < 2 && lx > 0.968) {
+    float g = smoothstep(0.0, 0.016, col > 0 ? lx : 1.0 - lx);
+    vec3 steel = mix(vec3(0.20, 0.26, 0.36), vec3(0.68, 0.80, 0.95), 0.5 + 0.35 * sin(ly * 3.14159));
+    gl_FragColor = vec4(steel * (0.65 + 0.35 * g), 1.0);
     return;
   }
 
-  float lxMin = col > 0 ? 0.036 : 0.0;
-  float lxMax = col < 2 ? 0.964 : 1.0;
+  float lxMin = col > 0 ? 0.032 : 0.0;
+  float lxMax = col < 2 ? 0.968 : 1.0;
   float innerX = (lx - lxMin) / (lxMax - lxMin);
   float pos = col == 0 ? uPos.x : (col == 1 ? uPos.y : uPos.z);
   float vel = col == 0 ? uVel.x : (col == 1 ? uVel.y : uVel.z);
@@ -235,16 +233,15 @@ void main() {
   float cellV = reelCoord - cellIdx + 0.5;
   float sym = stripAt(col, cellIdx);
 
-  // Deep obsidian-jade drum enamel keeps falling typing words highly readable.
-  vec3 drumBase = mix(vec3(0.016, 0.048, 0.072), vec3(0.045, 0.115, 0.150), pow(curve, 1.4));
-  // Subtle alternating enamel ribbing between stops.
-  float seam = 1.0 - smoothstep(0.0, 0.035, min(cellV, 1.0 - cellV));
-  drumBase = mix(drumBase, vec3(0.38, 0.25, 0.08), seam * 0.45);
+  // Deep obsidian-carbon drum enamel keeps falling KeyboardRage words crisp and readable.
+  vec3 drumBase = mix(vec3(0.014, 0.020, 0.040), vec3(0.036, 0.052, 0.095), pow(curve, 1.4));
+  float seam = 1.0 - smoothstep(0.0, 0.032, min(cellV, 1.0 - cellV));
+  drumBase = mix(drumBase, vec3(0.42, 0.62, 0.85), seam * 0.25);
 
-  // Payline band highlight behind the center row (where matches score).
+  // Payline band highlight behind the center row (subtle cyan idle, electric mint/cyan win).
   float centerBand = smoothstep(0.34, 0.25, abs(ly - 0.5));
   float pulse = uReduced > 0.5 ? 1.0 : (0.72 + 0.28 * sin(uTime * 11.0));
-  drumBase += mix(vec3(0.08, 0.055, 0.02), vec3(0.18, 0.42, 0.34) * pulse + vec3(0.28, 0.19, 0.04) * uFlash, matched) * centerBand;
+  drumBase += mix(vec3(0.03, 0.05, 0.07), vec3(0.12, 0.42, 0.34) * pulse + vec3(0.18, 0.24, 0.30) * uFlash, matched) * centerBand;
 
   // Exact center-row Jacobian so symbols remain 1:1 round across wide backglass & tall mobile reels.
   float cellW = (uAspect / 3.0) * (lxMax - lxMin);
@@ -278,12 +275,12 @@ void main() {
   colOut *= 0.42 + 0.58 * sideShade * (0.35 + 0.65 * topBotShade);
   colOut += vec3(0.08, 0.11, 0.12) * pow(max(0.0, 1.0 - abs(ly - 0.72) * 4.5), 2.5) * sideShade * 0.45;
 
-  // Payline border frame across the center row (calm gold normally, emerald/gold pulse ONLY while celebrating).
+  // Payline border frame across the center row (calm cyan hairline normally, mint pulse on win).
   float boxY = abs(ly - 0.5);
   float lineH = step(0.172, boxY) * step(boxY, 0.184);
   float lineColorMix = matched > 0.5 && uFlash > 0.02 ? 1.0 : 0.0;
-  vec3 frameCol = mix(vec3(0.92, 0.68, 0.28) * 0.42, vec3(0.22, 1.0, 0.82) * pulse, lineColorMix);
-  colOut = mix(colOut, frameCol, lineH * (lineColorMix > 0.5 ? 0.95 : 0.55));
+  vec3 frameCol = mix(vec3(0.49, 0.97, 1.0) * 0.30, vec3(0.30, 1.0, 0.71) * pulse, lineColorMix);
+  colOut = mix(colOut, frameCol, lineH * (lineColorMix > 0.5 ? 0.95 : 0.50));
 
   // Soft dark reading veil in center-horizontal band so white/teal/gold words pop clearly.
   float scrim = smoothstep(0.45, 0.05, abs(vUv.x - 0.5)) * (1.0 - uFlash * matched * 0.55);
@@ -314,27 +311,27 @@ export function createJackpotGallery(sheet: HTMLCanvasElement, state: JackpotSta
 
   const label = document.querySelector('#koi-rules label')!;
   const original = label.textContent;
-  label.textContent = 'Koi Jackpot · Slots';
+  label.textContent = 'KeyboardRage · Jackpot';
 
   const summary = document.createElement('small');
-  summary.textContent = 'Two-deck pusher + evolutive brass funnel. Every clean word drops 1 coin (cost −2, free at 0). Only 15s error-free streaks spin the reels (~1 in 3 wins). Higher WPM = bigger stake & jackpot.';
+  summary.textContent = 'Two-deck carbon pusher + evolutive cyan funnel. Every clean word drops 1 KR token (cost −2, free at 0). Only 15s error-free streaks spin the reels (61% wins · 9% jackpots · 777 = 1/64). Higher WPM = bigger stake & jackpot.';
   book.append(summary);
 
   const table = document.createElement('table');
   table.innerHTML = '<thead><tr><th>WPM</th><th>Mise</th><th>Pair</th><th>3×7</th></tr></thead><tbody>' +
-    JACKPOT_TIERS.map(t => `<tr><td>${t.minWpm ? t.minWpm + '+' : '<30'}</td><td>${t.label}</td><td>${3 * t.mult}+</td><td>${120 * t.mult}</td></tr>`).join('') +
+    JACKPOT_TIERS.map(t => `<tr><td>${t.minWpm ? t.minWpm + '+' : '<30'}</td><td>${t.label}</td><td>${4 * t.mult}+</td><td>${150 * t.mult}</td></tr>`).join('') +
     '</tbody>';
   book.append(table);
 
   const icons = document.createElement('div');
   icons.className = 'jackpot-icons';
   const rows: [number, string][] = [
-    [0, '777 · 120× + 3 Koi + 2 towers'],
-    [1, 'Clover · 30× + 2 Koi + tower'],
-    [5, 'Diamond · 20× + Koi'],
-    [3, 'BAR · 14× + tower'],
-    [4, 'Bell · 10× + 10 drops'],
-    [2, 'Cherry · 6× + 6 drops'],
+    [0, '777 · 150× + 4 KR + 2 towers'],
+    [1, 'Clover · 45× + 3 KR + tower'],
+    [5, 'Diamond · 30× + 2 KR'],
+    [3, 'BAR · 22× + KR + tower'],
+    [4, 'Bell · 16× + 12 drops'],
+    [2, 'Cherry · 10× + 8 drops'],
   ];
   for (const [id, text] of rows) {
     const row = document.createElement('div');
@@ -373,20 +370,8 @@ type FlyingCoin = {
   trail: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
 };
 
-function makeFlyingCoinTex(base: HTMLImageElement, tier: 'common' | 'silver' | 'gold') {
-  const c = document.createElement('canvas'); c.width = 96; c.height = 96;
-  const g = c.getContext('2d')!;
-  g.beginPath(); g.arc(48, 48, 44, 0, Math.PI * 2); g.clip();
-  g.drawImage(base, 0, 0, 96, 96);
-  if (tier !== 'common') {
-    g.globalCompositeOperation = 'color';
-    g.fillStyle = tier === 'gold' ? '#ff3c2e' : '#18edd8';
-    g.fillRect(0, 0, 96, 96);
-    g.globalCompositeOperation = 'source-over';
-  }
-  g.strokeStyle = '#ffdf7e'; g.lineWidth = 6;
-  g.beginPath(); g.arc(48, 48, 41, 0, Math.PI * 2); g.stroke();
-  const tex = new THREE.CanvasTexture(c);
+function makeFlyingCoinTex(tier: 'common' | 'silver' | 'gold') {
+  const tex = new THREE.CanvasTexture(krFlyingCoinCanvas(tier));
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -418,7 +403,7 @@ export class JackpotCabinet {
   private lastPayMult = -1;
   private res = 1;
 
-  constructor(private group: THREE.Group, coinImage: HTMLImageElement) {
+  constructor(private group: THREE.Group) {
     this.sheet = slotSheet();
     this.tex = new THREE.CanvasTexture(this.sheet);
     this.tex.colorSpace = THREE.SRGBColorSpace;
@@ -426,9 +411,9 @@ export class JackpotCabinet {
     this.tex.minFilter = THREE.LinearMipmapLinearFilter;
     this.tex.anisotropy = 4;
     this.flyingTex = {
-      common: makeFlyingCoinTex(coinImage, 'common'),
-      silver: makeFlyingCoinTex(coinImage, 'silver'),
-      gold: makeFlyingCoinTex(coinImage, 'gold'),
+      common: makeFlyingCoinTex('common'),
+      silver: makeFlyingCoinTex('silver'),
+      gold: makeFlyingCoinTex('gold'),
     };
 
     this.cabinetPanel = new Panel(group, -86, 'jackpot-cabinet');
@@ -498,12 +483,13 @@ export class JackpotCabinet {
 
     const liveWpm = r.pace.average || r.pace.wpm;
     const stake = jackpotStake(liveWpm);
-    const tenths = Math.floor(r.pace.elapsed / 100);
-    const stakeStamp = `${liveWpm}:${stake.mult}:${tenths}:${r.dirty}:${slots.busy}:${slots.lastMult}`;
+    const tenths = Math.floor(r.pace.progressMs / 100);
+    const boostKey = Math.round(r.pace.boost * 10);
+    const stakeStamp = `${liveWpm}:${stake.mult}:${tenths}:${boostKey}:${r.dirty}:${slots.busy}:${slots.lastMult}`;
     if (stakeStamp !== this.lastStakeStamp) {
       this.lastStakeStamp = stakeStamp;
       this.stakePanel.draw(rect.plaqueW, rect.plaqueH, this.res, (c, w, h) =>
-        drawStakePlaque(c, w, h, liveWpm, stake.mult, r.pace.elapsed, r.dirty, slots.lastMult, slots.busy));
+        drawStakePlaque(c, w, h, liveWpm, stake.mult, r.pace.progressMs, r.pace.boost, r.dirty, slots.lastMult, slots.busy));
       this.stakePanel.place(rect.cx - rect.cabW * 0.5 - rect.plaqueW * 0.5 - 12, rect.plaqueY, rect.plaqueW, rect.plaqueH);
     }
 
@@ -524,7 +510,7 @@ export class JackpotCabinet {
     const mesh = new THREE.Mesh(this.trailGeo, mat);
     mesh.renderOrder = 22;
     const trailMat = new THREE.MeshBasicMaterial({
-      color: tier === 'gold' ? '#ff7c52' : tier === 'silver' ? '#63fff0' : '#ffe278',
+      color: tier === 'gold' ? '#b684ff' : tier === 'silver' ? '#7df9ff' : '#ffd478',
       transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false,
     });
     const trail = new THREE.Mesh(this.trailGeo, trailMat);
@@ -586,32 +572,37 @@ export class JackpotCabinet {
 }
 
 export function jackpotMarquee(c: Pen, w: number, h: number, r: KoiRun, slots: JackpotSlots) {
-  c.fillStyle = slots.winFlash > 0.25 ? '#103e3a' : '#061923';
-  c.strokeStyle = slots.winFlash > 0.25 ? '#48ffde' : '#e6b25b';
+  c.fillStyle = slots.winFlash > 0.25 ? '#0b2922' : '#070b14';
+  c.strokeStyle = slots.winFlash > 0.25 ? '#4dffb5' : 'rgba(125,249,255,0.45)';
   c.lineWidth = 2;
   c.beginPath(); c.roundRect(2, 2, w - 4, h - 4, h * 0.22); c.fill(); c.stroke();
 
   const liveWpm = r.pace.average || r.pace.wpm;
   const stake = jackpotStake(liveWpm);
   if (r.warning > 0) {
-    letters(c, `−${r.lastCost || 0}`, w * 0.5, h * 0.52, h * 0.54, '#ff9d7a', 900);
+    letters(c, `−${r.lastCost || 0}`, w * 0.5, h * 0.52, h * 0.54, '#ff4d6d', 900);
     return;
   }
   if (slots.busy && slots.result) {
     const win = slots.result !== 'NO MATCH';
-    letters(c, slots.result, w * 0.5, h * 0.52, h * (win ? 0.5 : 0.4), win ? '#fff09d' : '#96b4ba', 900);
+    const rem = r.jackpot ? r.jackpot.showerQueue : 0;
+    const text = win && rem > 0 ? `${slots.result} · ${rem.toLocaleString('en-US')}↓` : slots.result;
+    letters(c, text, w * 0.5, h * 0.52, h * (win ? 0.46 : 0.4), win ? '#4dffb5' : '#8f9db6', 900);
     return;
   }
   if (slots.busy) {
-    letters(c, `×${slots.lastMult}`, w * 0.5, h * 0.52, h * 0.54, '#ffe9a4', 900);
+    letters(c, `×${slots.lastMult}`, w * 0.5, h * 0.52, h * 0.54, '#7df9ff', 900);
     return;
   }
   if (r.receipt) {
-    letters(c, r.receipt.text, w * 0.5, h * 0.52, Math.min(h * 0.36, w * 0.045), '#ffe9a4', 800);
+    letters(c, r.receipt.text, w * 0.5, h * 0.52, Math.min(h * 0.36, w * 0.045), '#ffd478', 800);
     return;
   }
-  const secs = (r.pace.elapsed / 1000).toFixed(1);
-  letters(c, `${secs}s / 15s`, w * 0.26, h * 0.52, h * 0.4, '#e6f7f5', 800);
-  letters(c, `×${stake.mult}`, w * 0.54, h * 0.52, h * 0.5, '#ffd46b', 900);
-  letters(c, `${r.pending}`, w * 0.8, h * 0.52, h * 0.4, '#92f3e6', 800);
+  const secs = (r.pace.progressMs / 1000).toFixed(1);
+  const boost = r.pace.boost;
+  const pouring = r.jackpot?.showerQueue ?? 0;
+  const label = boost > 1.15 ? `⚡ ${boost.toFixed(1)}× · ${secs}s` : `${secs}s / 15s`;
+  letters(c, label, w * 0.28, h * 0.52, h * 0.39, boost > 1.15 ? '#4dffb5' : '#f8f8f2', 800);
+  letters(c, `×${stake.mult}`, w * 0.56, h * 0.52, h * 0.5, '#ffd478', 900);
+  letters(c, pouring > 0 ? `${pouring.toLocaleString('en-US')}↓` : `${r.pending}`, w * 0.80, h * 0.52, h * 0.4, pouring > 0 ? '#4dffb5' : '#7df9ff', 800);
 }

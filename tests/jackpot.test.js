@@ -10,7 +10,7 @@ function playPace(r, wpm, intervals, first = true) {
   }
 }
 
-test('exhaustive 12x12x12 slot outcomes hit ~1 in 3 wins with exact payouts and single award', () => {
+test('exhaustive 12x12x12 slot outcomes hit ~61% wins with frequent jackpots and single award', () => {
   const { JackpotSlots, JackpotState, JACKPOT_STRIPS, evaluateJackpotLine } = load('jackpot');
   const { KoiRun } = load('koi-engine');
   let wins = 0, total = 0, triples = 0, seven77 = 0;
@@ -33,11 +33,12 @@ test('exhaustive 12x12x12 slot outcomes hit ~1 in 3 wins with exact payouts and 
     assert.deepEqual(s.line, line);
     const expected = evaluateJackpotLine(line[0], line[1], line[2], 15);
     assert.deepEqual(s.match, expected.match);
-    assert.equal(r.treasure - 50, expected.bank);
+    assert.equal(r.treasure - 50, 0);
+    assert.equal(r.jackpot.payoutQueue, expected.bank);
+    assert.equal(r.jackpot.showerQueue, expected.bank);
     assert.equal(r.marked, expected.koi);
     assert.equal(r.pending, expected.drops + expected.koi);
     assert.equal(r.towers, expected.towers);
-    assert.equal(r.jackpot.showerQueue, expected.shower);
     if (expected.kind !== 'miss') {
       wins++;
       assert.equal(s.celebrating, true);
@@ -45,21 +46,22 @@ test('exhaustive 12x12x12 slot outcomes hit ~1 in 3 wins with exact payouts and 
     if (line[0] === line[1] && line[1] === line[2]) triples++;
     if (expected.kind === 'seven') seven77++;
     total++;
-    // Once celebratory shower coins finish falling, flashing & match highlights MUST stop cleanly!
-    const snap = [r.treasure, r.pending, r.marked, r.towers];
-    r.jackpot.showerQueue = 0;
+    // Once ALL queued coins finish dropping (or flush on unload), bank receives exact payout & flashing stops!
+    const snap = [r.pending, r.marked, r.towers];
+    r.jackpot.flushPayout(r);
     for (let step = 0; step < 30; step++) s.update(0.06, r);
+    assert.equal(r.treasure - 50, expected.bank);
     assert.equal(s.celebrating, false);
     assert.equal(s.busy, false);
     assert.equal(s.winFlash, 0);
     assert.deepEqual(s.match, [false, false, false]);
-    assert.deepEqual([r.treasure, r.pending, r.marked, r.towers], snap);
+    assert.deepEqual([r.pending, r.marked, r.towers], snap);
   }
   assert.equal(total, 1728);
-  assert.equal(wins, 564);
-  assert.equal(triples, 60);
-  assert.equal(seven77, 1);
-  assert.ok(wins / total > 0.30 && wins / total < 0.36);
+  assert.equal(wins, 1056);
+  assert.equal(triples, 156);
+  assert.equal(seven77, 27);
+  assert.ok(wins / total > 0.60 && wins / total < 0.63);
 });
 
 test('plain word-only typing drops 1 coin at cost 2 with no free spins, balls, rush, or towers', () => {
@@ -114,8 +116,48 @@ test('a typo before 15s cancels the streak and awards no slot spin', () => {
   const { KoiRun } = load('koi-engine');
   const r = new KoiRun();
   r.jackpot = new JackpotState();
+  r.pace.turbo = true;
   playPace(r, 90, 90);
   r.key(false, 0, 5);
   assert.equal(r.pace.elapsed, 0);
+  assert.equal(r.pace.progressMs, 0);
+  assert.equal(r.pace.boost, 1);
   assert.equal(r.spins, 0);
+});
+
+test('accelerating continuously speeds up the progress bar past 15s real-time pace', () => {
+  const { JackpotState } = load('jackpot');
+  const { KoiRun } = load('koi-engine');
+  const r = new KoiRun();
+  r.jackpot = new JackpotState();
+  r.pace.turbo = true;
+  // Ramp smoothly from 50 -> 80 -> 115 -> 150 WPM and sustain; must finish significantly under 15s!
+  r.key(true, 1, 5);
+  let realMs = 0, maxBoost = 1;
+  const phases = [[50, 12], [80, 14], [115, 18], [150, 40]];
+  for (const [wpm, keys] of phases) {
+    const step = 12000 / wpm;
+    for (let i = 0; i < keys; i++) {
+      r.tick(step);
+      realMs += step;
+      if (r.pace.boost > maxBoost) maxBoost = r.pace.boost;
+      r.key(true, 2, 5);
+      if (r.spins >= 1) break;
+    }
+    if (r.spins >= 1) break;
+  }
+  assert.ok(r.spins >= 1, `expected turbo acceleration spin in <15s, got realMs=${realMs}`);
+  assert.ok(maxBoost > 2.0, `expected boost > 2.0x while accelerating, got ${maxBoost}`);
+  assert.ok(realMs < 10500, `expected accelerated completion well under 10.5s, got ${realMs}ms (maxBoost=${maxBoost.toFixed(2)})`);
+
+  // Steady flat pace stays near 1.0x (~15s real time).
+  const flat = new KoiRun();
+  flat.jackpot = new JackpotState();
+  flat.pace.turbo = true;
+  flat.key(true, 1, 5);
+  let flatMs = 0;
+  for (let i = 0; i < 100 && flat.spins === 0; i++) {
+    flat.tick(200); flatMs += 200; flat.key(true, 2, 5);
+  }
+  assert.ok(flatMs >= 14800, `expected steady 60 WPM pace to take ~15s, got ${flatMs}ms`);
 });
