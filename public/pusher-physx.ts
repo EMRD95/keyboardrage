@@ -129,7 +129,7 @@ export class PhysXPusherWorld {
         const g = new p.PxBoxGeometry(hx,hy,hz);
         try { return this.body(g,x,y,z,mass,!!kinematic); } finally { p.destroy(g); }
       },
-      px_coin: (x,y,z,r,h,mass) => this.coin(x,y,z,r,h,mass),
+      px_coin: (x,y,z,r,h,mass,kinematic) => this.coin(x,y,z,r,h,mass,!!kinematic),
       px_sphere: (x,y,z,r,mass) => {
         if(![x,y,z,r,mass].every(Number.isFinite) || r<=0 || mass<=0)return 0;
         const g=new p.PxSphereGeometry(r);
@@ -237,7 +237,7 @@ export class PhysXPusherWorld {
     shape.release();
     if(dynamic){
       p.PxRigidBodyExt.prototype.setMassAndUpdateInertia(actor,mass>0?mass:1);
-      if(medal) {
+      if(medal && !kinematic) {
         // The hull is faceted, but the mass distribution is a uniform disk.
         const axial=mass*medal.r**2/2, across=axial/2+mass*medal.h**2/12;
         const frame=this.transform(0,0,0), inertia=new p.PxVec3(across,axial,across);
@@ -257,11 +257,11 @@ export class PhysXPusherWorld {
     const id=this.nextBody++;this.bodies.set(id,{actor,dynamic,kinematic});return id;
   }
 
-  private coin(x:number,y:number,z:number,r:number,h:number,mass:number):number {
+  private coin(x:number,y:number,z:number,r:number,h:number,mass:number,kinematic=false):number {
     if(!this.scene || this.disposed)return 0;
     const key=`${r}:${h}`;
     const cached=this.dies.get(key);
-    if(cached)return this.body(cached.geometry,x,y,z,mass,false,{r,h});
+    if(cached)return this.body(cached.geometry,x,y,z,mass,kinematic,{r,h});
     const p=this.p, points=new p.PxArray_PxVec3(), v=new p.PxVec3(0,0,0);
     const facets=this.profile?.collisionFacets??this.profile?.facets??20, b=(this.profile?.collisionBevel===false)?0:(this.profile?.bevel??0);
     const rings=b ? [[r-b,-h/2],[r,b-h/2],[r,h/2-b],[r-b,h/2]] : [[r,-h/2],[r,h/2]];
@@ -278,9 +278,9 @@ export class PhysXPusherWorld {
     // Cache each coin die size until clear() (fast instant spawn for normal & giant boss coins!).
     if(this.profile && this.dies.size<4){
       this.dies.set(key,{mesh,geometry});
-      return this.body(geometry,x,y,z,mass,false,{r,h});
+      return this.body(geometry,x,y,z,mass,kinematic,{r,h});
     }
-    try{return this.body(geometry,x,y,z,mass,false,this.profile?{r,h}:undefined);}finally{p.destroy(geometry);mesh.release();}
+    try{return this.body(geometry,x,y,z,mass,kinematic,this.profile?{r,h}:undefined);}finally{p.destroy(geometry);mesh.release();}
   }
 
   private roulette(x:number,y:number,z:number,radius:number,holes:number,holeRadius:number,holeOrbit:number,mass:number):number {

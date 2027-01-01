@@ -249,7 +249,7 @@ export class KoiRun {
   }
 
   value(tier:Tier) {
-    if (this.jackpot) return 1;
+    if (this.jackpot) return tier === 'gold' ? 3 : tier === 'silver' ? 2 : 1;
     const volley=(this.streak+1)%STREAK===0 ? this.pace.volley : 0;
     return WORTH[tier]*(this.rush>0?2:1)+volley;
   }
@@ -261,13 +261,17 @@ export class KoiRun {
     this.warning = 0;
     if (!clean) { this.streak = 0; return; }
     if (this.jackpot) {
-      // Word-only play pays 1 coin and drops 1 physical coin (engineered < 1.0 RTP long-term).
-      // Only completing 15s error-free streaks unlocks the slot machine for real gains.
+      // Word-only play drops 1 silver coin (normal), 2 (blue/silver word), or 3 (gold word) at cost 2
+      // (avg 1.28 < 2.00 -> still < 1.0 RTP without 15s slot streaks!).
+      const count = tier === 'gold' ? 3 : tier === 'silver' ? 2 : 1;
       this.treasure = Math.max(0, this.treasure - this.jackpot.wordCost);
       this.streak++;
-      this.pending += 1;
-      this.lastReward = 1;
-      this.mints.push({ ...this.focus, text: text.trim(), tier });
+      this.pending += count;
+      this.lastReward = count;
+      const base = { ...this.focus, text: text.trim(), tier };
+      for (let i = 0; i < count; i++) {
+        this.mints.push(count === 1 ? base : { ...base, x: Math.max(0.08, Math.min(0.92, base.x + (i - (count - 1) * 0.5) * 0.032)) });
+      }
       this.successId++;
       this.drive = 1;
       return;

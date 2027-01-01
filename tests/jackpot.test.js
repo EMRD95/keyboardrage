@@ -64,28 +64,32 @@ test('exhaustive 12x12x12 slot outcomes hit ~61% wins with frequent jackpots and
   assert.ok(wins / total > 0.60 && wins / total < 0.63);
 });
 
-test('plain word-only typing drops 1 coin at cost 2 with no free spins, balls, rush, or towers', () => {
+test('plain word-only typing drops 1/2/3 silver coins (normal/blue/gold) at cost 2 with RTP < 1.0', () => {
   const { JackpotState, JACKPOT_WORD_WEIGHTS } = load('jackpot');
   const { KoiRun, KoiWords } = load('koi-engine');
   const r = new KoiRun();
   r.jackpot = new JackpotState();
   r.treasure = 80;
+  let expectedDrops = 0;
   for (let i = 0; i < 30; i++) {
     const tier = i % 10 === 0 ? 'gold' : i % 4 === 0 ? 'silver' : 'common';
+    expectedDrops += tier === 'gold' ? 3 : tier === 'silver' ? 2 : 1;
     r.finish(tier, true, 'lake ');
   }
   assert.equal(r.treasure, 20);
-  assert.equal(r.pending, 30);
-  assert.equal(r.mints.length, 30);
+  assert.equal(r.pending, expectedDrops);
+  assert.equal(r.mints.length, expectedDrops);
   assert.equal(r.spins, 0);
   assert.equal(r.balls, 0);
   assert.equal(r.towers, 0);
   assert.equal(r.rush, 0);
-  assert.equal(r.value('gold'), 1);
+  assert.equal(r.value('common'), 1);
+  assert.equal(r.value('silver'), 2);
+  assert.equal(r.value('gold'), 3);
 
-  // Even at 100% center funnel capture, average word face value (1.56) < wordCost (2.00)!
-  const avgFace = (JACKPOT_WORD_WEIGHTS[0] * 1 + JACKPOT_WORD_WEIGHTS[1] * 3 + JACKPOT_WORD_WEIGHTS[2] * 5) / 100;
-  assert.ok(avgFace < r.jackpot.wordCost, `expected word-only RTP < 1.0 even at 100% capture, got ${avgFace / r.jackpot.wordCost}`);
+  // Even at 100% center funnel capture, average silver word coins (1.28) < wordCost (2.00)!
+  const avgDrops = (JACKPOT_WORD_WEIGHTS[0] * 1 + JACKPOT_WORD_WEIGHTS[1] * 2 + JACKPOT_WORD_WEIGHTS[2] * 3) / 100;
+  assert.ok(avgDrops < r.jackpot.wordCost, `expected word-only RTP < 1.0 even at 100% capture, got ${avgDrops / r.jackpot.wordCost}`);
   const words = new KoiWords(Array.from({ length: 1200 }, (_, i) => `w${i}`), 10000, JACKPOT_WORD_WEIGHTS);
   let gold = 0;
   for (let i = 0; i < 2000; i++) if (words.pick(() => (i % 100) / 100).tier === 'gold') gold++;
@@ -160,4 +164,76 @@ test('accelerating continuously speeds up the progress bar past 15s real-time pa
     flat.tick(200); flatMs += 200; flat.key(true, 2, 5);
   }
   assert.ok(flatMs >= 14800, `expected steady 60 WPM pace to take ~15s, got ${flatMs}ms`);
+});
+
+test('centerpiece hollow coin tower stays fixed to the floor under avalanche, impulses, and old fallen saves', async (t) => {
+  const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+  const root = path.resolve(__dirname, '..');
+  const pkg = path.join(root, 'node_modules/physx-js-webidl');
+  const esm = path.join(pkg, 'physx-js-webidl.mjs');
+  const context = vm.createContext({ window: {}, console, WebAssembly, TextDecoder, TextEncoder, URL, performance, setTimeout, clearTimeout, fetch });
+  const mod = new vm.SourceTextModule(fs.readFileSync(esm, 'utf8'), { context, initializeImportMeta(m) { m.url = 'file://' + esm; } });
+  await mod.link(() => { throw Error('unexpected import'); });
+  await mod.evaluate();
+  const factory = () => mod.namespace.default({ wasmBinary: fs.readFileSync(path.join(pkg, 'physx-js-webidl.wasm')) });
+  const { PhysXPusherWorld } = load('pusher-physx', factory);
+  const { JackpotTable, JP_MEGA_TOWER_ID } = load('jackpot-table');
+  const { INITIAL_JACKPOT_TABLE } = load('jackpot-init');
+  const { JackpotState } = load('jackpot');
+  const { KoiRun } = load('koi-engine');
+
+  const world = await PhysXPusherWorld.create({ dynamicCCD: 'speculative' });
+  t.after(() => world.dispose());
+  const table = new JackpotTable(world, () => {}, INITIAL_JACKPOT_TABLE);
+  const mega0 = table.disks.filter(c => c.tower === JP_MEGA_TOWER_ID);
+  assert.equal(mega0.length, 256);
+  const before = new Map(mega0.map(c => [c.id, [c.x, c.y, c.z, c.qx, c.qy, c.qz, c.qw]]));
+
+  // Trigger a heavy avalanche + tilt + direct lateral impulses into the tower!
+  const r = new KoiRun();
+  r.jackpot = new JackpotState();
+  r.jackpot.showerQueue = 600;
+  r.jackpot.payoutQueue = 600;
+  table.tilt();
+  world.imports.px_impulse(mega0[mega0.length - 1].id, 0.5, 0.2, 0.5);
+  for (let i = 0; i < 240; i++) {
+    if (i === 150) table.tilt();
+    table.update(1 / 60, r);
+  }
+  const megaAfter = table.disks.filter(c => c.tower === JP_MEGA_TOWER_ID);
+  assert.equal(megaAfter.length, 256);
+  let maxMove = 0;
+  for (const c of megaAfter) {
+    const b = before.get(c.id);
+    assert.equal(c.exit, 0);
+    maxMove = Math.max(maxMove, Math.hypot(c.x - b[0], c.y - b[1], c.z - b[2]));
+  }
+  assert.ok(maxMove < 1e-6, `expected fixed tower displacement ~0, got ${maxMove}`);
+  assert.ok(r.jackpot.showerQueue < 500, 'expected avalanche coins to pour during stress test');
+
+  // Verify reward towers spawned when built === 1 never reuse JP_MEGA_TOWER_ID.
+  const t2World = await PhysXPusherWorld.create({ dynamicCCD: 'speculative' });
+  t.after(() => t2World.dispose());
+  const corrupted = structuredClone(INITIAL_JACKPOT_TABLE);
+  corrupted.won = 17;
+  corrupted.lost = 5;
+  corrupted.built = 1;
+  for (let i = 0; i < corrupted.disks.length; i += 12) {
+    if (corrupted.disks[i + 8] === JP_MEGA_TOWER_ID) {
+      corrupted.disks[i] += 3.5;
+      corrupted.disks[i + 1] = 0.08;
+      corrupted.disks[i + 3] = 0.7071;
+      corrupted.disks[i + 6] = 0.7071;
+    }
+  }
+  // Inject a stray loose coin overlapping the hollow tower wall from an old collapsed save.
+  corrupted.disks.push(1.016, 0.5, 10.25, 0, 0, 0, 1, 1, 0, 0, 0, 0);
+  const t2 = new JackpotTable(t2World, () => {}, corrupted);
+  const healed = t2.disks.filter(c => c.tower === JP_MEGA_TOWER_ID);
+  assert.equal(healed.length, 256);
+  assert.equal(t2.won, 17);
+  assert.equal(t2.lost, 5);
+  assert.ok(Math.max(...healed.map(c => Math.hypot(c.qx, c.qz))) < 1e-6);
+  assert.ok(Math.abs(Math.min(...healed.map(c => c.y)) - 0.032) < 1e-4);
+  assert.ok(Math.abs(Math.max(...healed.map(c => c.y)) - 2.016) < 1e-4);
 });

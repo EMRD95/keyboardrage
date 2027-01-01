@@ -3,7 +3,7 @@ import type { KoiRun } from './koi-engine.js';
 
 // Authentic KeyboardRage visual identity — obsidian carbon, brushed titanium,
 // electric cyan (#7df9ff), ultraviolet (#b684ff), mint (#4dffb5), hot crimson (#ff4d6d),
-// and crisp minted gold tokens for maximum contrast on the dark playfield.
+// and sleek minted sterling silver coins for maximum contrast on the dark playfield.
 
 export const KR_CYAN = '#7df9ff';
 export const KR_VIOLET = '#b684ff';
@@ -149,38 +149,40 @@ export function krSlotSheet(): HTMLCanvasElement {
   return sheet;
 }
 
-// Render a crisp square coin face for KeyboardRage tokens (no black corners, no fish, no baked glare!).
+// Render a crisp square coin face for KeyboardRage sterling-silver tokens (all silver palette!).
 export function drawKrCoinFace(g: Pen, cx: number, cy: number, radius: number, kind: 'brass' | 'jade' | 'ruby' | 'koi') {
   g.save();
   g.translate(cx, cy);
 
-  // Outer minted rim ring.
+  // Outer minted sterling silver rim ring (all 4 denominations share pure silver rims!).
   const rimGrad = g.createLinearGradient(-radius, -radius, radius, radius);
-  if (kind === 'jade') {
-    rimGrad.addColorStop(0, '#f4f9ff'); rimGrad.addColorStop(0.5, '#96adc4'); rimGrad.addColorStop(1, '#dce9f5');
-  } else if (kind === 'koi') {
-    rimGrad.addColorStop(0, '#fff4ca'); rimGrad.addColorStop(0.5, '#cf942c'); rimGrad.addColorStop(1, '#ffe699');
+  if (kind === 'koi') {
+    rimGrad.addColorStop(0, '#f8fbff'); rimGrad.addColorStop(0.5, '#a2b0c2'); rimGrad.addColorStop(1, '#e7eff8');
   } else {
-    rimGrad.addColorStop(0, '#ffeba9'); rimGrad.addColorStop(0.5, '#c68a28'); rimGrad.addColorStop(1, '#f4cb6e');
+    rimGrad.addColorStop(0, '#f4f8fd'); rimGrad.addColorStop(0.5, '#9aa8b8'); rimGrad.addColorStop(1, '#dce5ef');
   }
   g.fillStyle = rimGrad;
   g.beginPath(); g.arc(0, 0, radius, 0, Math.PI * 2); g.fill();
 
   // Inner pressed bead ring & fine brushed rim recess.
-  g.strokeStyle = 'rgba(20, 14, 8, 0.36)';
+  g.strokeStyle = 'rgba(18, 24, 34, 0.36)';
   g.lineWidth = radius * 0.04;
   g.beginPath(); g.arc(0, 0, radius * 0.86, 0, Math.PI * 2); g.stroke();
 
   const innerR = radius * 0.78;
   const field = g.createRadialGradient(-innerR * 0.25, -innerR * 0.25, innerR * 0.08, 0, 0, innerR);
   if (kind === 'brass') {
-    field.addColorStop(0, '#f3cd72'); field.addColorStop(0.65, '#cfa03c'); field.addColorStop(1, '#a9771f');
+    // Classic bright brushed sterling silver (1x).
+    field.addColorStop(0, '#eef4fa'); field.addColorStop(0.65, '#c2cdd9'); field.addColorStop(1, '#8d99a8');
   } else if (kind === 'jade') {
-    field.addColorStop(0, '#8affff'); field.addColorStop(0.6, '#14bfd1'); field.addColorStop(1, '#096b82');
+    // Frosted mirror platinum (3x).
+    field.addColorStop(0, '#f9fcff'); field.addColorStop(0.6, '#d0dae6'); field.addColorStop(1, '#98a6b6');
   } else if (kind === 'ruby') {
-    field.addColorStop(0, '#d8b4ff'); field.addColorStop(0.6, '#8b46e8'); field.addColorStop(1, '#4c1e91');
+    // Brushed pewter / satin titanium silver (5x).
+    field.addColorStop(0, '#dfe6ef'); field.addColorStop(0.6, '#a5b2c2'); field.addColorStop(1, '#707d8e');
   } else {
-    field.addColorStop(0, '#202a42'); field.addColorStop(0.7, '#0d1220'); field.addColorStop(1, '#060910');
+    // Dark rhodium smoked silver crown token (25x).
+    field.addColorStop(0, '#8d99a8'); field.addColorStop(0.65, '#4d5866'); field.addColorStop(1, '#2b333e');
   }
   g.fillStyle = field;
   g.beginPath(); g.arc(0, 0, innerR, 0, Math.PI * 2); g.fill();
@@ -194,7 +196,7 @@ export function drawKrCoinFace(g: Pen, cx: number, cy: number, radius: number, k
   for (let i = 0; i < 42; i++) {
     const yy = (rand() * 2 - 1) * innerR;
     const ang = -0.35 + (rand() - 0.5) * 0.14;
-    g.strokeStyle = i % 2 ? 'rgba(255,250,225,0.06)' : 'rgba(20,12,4,0.065)';
+    g.strokeStyle = i % 2 ? 'rgba(255,255,255,0.08)' : 'rgba(18,24,34,0.075)';
     g.beginPath();
     g.moveTo(-innerR, yy - Math.sin(ang) * innerR);
     g.lineTo(innerR, yy + Math.sin(ang) * innerR);
@@ -204,7 +206,7 @@ export function drawKrCoinFace(g: Pen, cx: number, cy: number, radius: number, k
 
   // Tiny perimeter milled collar ticks.
   const ticks = 32;
-  g.strokeStyle = kind === 'jade' ? 'rgba(6,28,38,0.42)' : kind === 'koi' ? 'rgba(125,249,255,0.45)' : 'rgba(60,36,8,0.34)';
+  g.strokeStyle = kind === 'koi' ? 'rgba(24,32,44,0.48)' : 'rgba(24,32,44,0.36)';
   g.lineWidth = radius * 0.022;
   for (let i = 0; i < ticks; i++) {
     const a = (i / ticks) * Math.PI * 2;
@@ -214,35 +216,35 @@ export function drawKrCoinFace(g: Pen, cx: number, cy: number, radius: number, k
     g.stroke();
   }
 
-  // Center stamped KeyboardRage mechanical keycap outline + crisp icon.
+  // Center stamped KeyboardRage mechanical keycap outline + crisp icon (all silver/chrome!).
   const ks = innerR * 1.18;
   g.lineWidth = radius * 0.05;
   if (kind === 'brass') {
-    g.strokeStyle = '#734b12';
+    g.strokeStyle = '#536172';
     g.beginPath(); g.roundRect(-ks * 0.5, -ks * 0.46, ks, ks * 0.92, ks * 0.18); g.stroke();
-    g.fillStyle = '#5c390a';
+    g.fillStyle = '#3d4856';
     g.font = `900 ${Math.round(innerR * 0.62)}px Inter, sans-serif`;
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('KR', 0, radius * 0.02);
   } else if (kind === 'jade') {
-    g.fillStyle = '#041a24';
+    g.fillStyle = '#485566';
     g.beginPath(); g.roundRect(-ks * 0.48, -ks * 0.44, ks * 0.96, ks * 0.88, ks * 0.18); g.fill();
-    g.fillStyle = '#9cfdff';
+    g.fillStyle = '#eef4fc';
     g.font = `900 ${Math.round(innerR * 0.56)}px Inter, sans-serif`;
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('3', 0, radius * 0.02);
   } else if (kind === 'ruby') {
-    g.fillStyle = '#fff3ff';
+    g.fillStyle = '#f2f7fc';
     g.beginPath();
     const s0 = innerR * 0.72;
     g.moveTo(s0 * 0.16, -s0 * 0.78); g.lineTo(-s0 * 0.42, s0 * 0.08); g.lineTo(-s0 * 0.02, s0 * 0.08);
     g.lineTo(-s0 * 0.18, s0 * 0.78); g.lineTo(s0 * 0.44, -s0 * 0.12); g.lineTo(s0 * 0.04, -s0 * 0.12);
     g.closePath(); g.fill();
   } else {
-    g.strokeStyle = KR_CYAN;
+    g.strokeStyle = '#e8f1fa';
     g.lineWidth = radius * 0.065;
     g.beginPath(); g.roundRect(-ks * 0.5, -ks * 0.46, ks, ks * 0.92, ks * 0.18); g.stroke();
-    g.fillStyle = KR_CYAN;
+    g.fillStyle = '#f4f8fd';
     g.font = `900 ${Math.round(innerR * 0.62)}px Inter, sans-serif`;
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('KR', 0, radius * 0.03);
@@ -328,11 +330,10 @@ export function drawKrCoinHeight(g: Pen, cx: number, cy: number, radius: number,
   g.restore();
 }
 
-export function krFlyingCoinCanvas(tier: 'common' | 'silver' | 'gold'): HTMLCanvasElement {
+export function krFlyingCoinCanvas(_tier: 'common' | 'silver' | 'gold'): HTMLCanvasElement {
   const c = document.createElement('canvas'); c.width = 96; c.height = 96;
   const g = c.getContext('2d')!;
-  const kind = tier === 'gold' ? 'ruby' : tier === 'silver' ? 'jade' : 'brass';
-  drawKrCoinFace(g, 48, 48, 45, kind);
+  drawKrCoinFace(g, 48, 48, 45, 'brass');
   return c;
 }
 
@@ -464,7 +465,8 @@ export function krGuide(c: Pen, w: number, h: number, r: KoiRun) {
   if (!r.dirty) {
     const u = w - 1.11 * h, d = h * 0.32;
     drawKrCoinFace(c, u, h * 0.5, d * 0.48, 'brass');
-    letters(c, '×' + r.value(r.tier), u + h * 0.44, h * 0.5, h * 0.30, KR_GOLD, 800);
+    const col = r.tier === 'gold' ? KR_GOLD : r.tier === 'silver' ? KR_CYAN : '#e8f0f9';
+    letters(c, '×' + r.value(r.tier), u + h * 0.44, h * 0.5, h * 0.30, col, 800);
   } else {
     letters(c, r.warning > 0 && r.lastCost ? '−' + r.lastCost : '↺', w - 0.81 * h, 0.5 * h, h * 0.40, accent, 800);
   }

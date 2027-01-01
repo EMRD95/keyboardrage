@@ -42,14 +42,15 @@ export const JP_BUMPER = { y: 0.018, z: JP_LOWER_EDGE - 0.26, hy: 0.04, hz: 0.28
 const DT = 1 / 60;
 const COIN_MASS = 0.014;
 export const JP_MEGA_TOWER_ID = 5;
-const MEGA_COIN_MASS = 0.056; // 4x heavier than normal coins!
 const MEGA_CENTER_Z = 10.25;
 // Pure classic TALL HOLLOW coin pusher tower: 8-sided x 32 rows (256 NORMAL-SIZE coins,
 // height ≈ 2.09u — 4x taller than the flanking towers!, hollow straight down the center!).
-// Verified lateWobble: 0.0000 at px_iter(64, 16), rock-solid standing!
+// Fixed to the floor via kinematic PhysX bodies so dynamic avalanches never knock it over
+// (ready to animate rising smoothly out of the floor later via px_target when a bonus triggers).
 const MEGA_SIDES = 8;
 const MEGA_ROWS = 32;
 const MEGA_RMULT = 1.08;
+const MEGA_RING_R = (JP_RADIUS * MEGA_RMULT) / Math.sin(Math.PI / MEGA_SIDES);
 const SIDES = 6, ROWS = 5, TOWER_SIZE = SIDES * ROWS;
 const LANES = [-6.2, 6.2, -3.1, 3.1];
 
@@ -230,17 +231,21 @@ export class JackpotTable {
         return false;
       }
       if (Math.abs(x) > JP_HALF_W + 0.25 || y < -0.5 || y > 14 || z < -0.35 || z > JP_LOWER_EDGE + 0.25) continue;
+      // Rebuild the fixed centerpiece hollow tower cleanly upright below (heals any old fallen saves!).
+      if (tower === JP_MEGA_TOWER_ID) continue;
+      // Skip any loose coin from an old post-collapse save sitting directly inside the fixed ring wall.
+      if (tower === 0 && y < MEGA_ROWS * JP_THICK + 0.02) {
+        const dist = Math.hypot(x, z - MEGA_CENTER_Z);
+        if (dist > MEGA_RING_R - JP_RADIUS * 0.92 && dist < MEGA_RING_R + JP_RADIUS * 0.92) continue;
+      }
       const qLen = Math.hypot(qx, qy, qz, qw);
       if (qLen < 1e-4) { qx = qy = qz = 0; qw = 1; } else { qx /= qLen; qy /= qLen; qz /= qLen; qw /= qLen; }
-      const isMega = tower === JP_MEGA_TOWER_ID;
-      const mass = isMega ? MEGA_COIN_MASS : COIN_MASS;
-      const id = p.px_coin(x, y, z, JP_RADIUS, JP_THICK, mass);
+      const id = p.px_coin(x, y, z, JP_RADIUS, JP_THICK, COIN_MASS, 0);
       if (!id) {
         for (const d of created) p.px_remove(d.id);
         return false;
       }
       p.px_config(id, 0, 0.10, 0.30, 1);
-      if (isMega) p.px_iter?.(id, 64, 16);
       p.px_place(id, x, y, z, qx, qy, qz, qw);
       p.px_velocity(id, 0, 0, 0, 0, 0, 0);
       const exit: 0 | 1 | -1 = z >= JP_LOWER_EDGE ? (Math.abs(x) <= JP_HOPPER_HALF_BASE ? 1 : -1) : 0;
@@ -257,6 +262,8 @@ export class JackpotTable {
     this.built = Math.max(0, Math.floor(snap.built));
     this.seed = snap.seed >>> 0;
     this.holding = false;
+    // Always re-seat the centerpiece hollow coin tower upright & fixed to the floor.
+    this.towerAt(0, MEGA_CENTER_Z, JP_MEGA_TOWER_ID, MEGA_SIDES, MEGA_ROWS, MEGA_RMULT);
     const minZ = JP_UPPER_MIN_Z + (JP_DRIVE_MIN_Z - JP_UPPER_MIN_Z) * this.drive;
     const maxZ = JP_UPPER_MAX_Z + (JP_DRIVE_MAX_Z - JP_UPPER_MAX_Z) * this.drive;
     const midZ = (minZ + maxZ) * 0.5, ampZ = (maxZ - minZ) * 0.5;
@@ -285,11 +292,9 @@ export class JackpotTable {
     yaw = this.rand() * Math.PI * 2, rx = 0, rz = 0,
   ): JackpotCoin {
     const isMega = tower === JP_MEGA_TOWER_ID;
-    const mass = isMega ? MEGA_COIN_MASS : COIN_MASS;
-    const id = this.px.px_coin(x, y, z, JP_RADIUS, JP_THICK, mass);
+    const id = this.px.px_coin(x, y, z, JP_RADIUS, JP_THICK, isMega ? 0 : COIN_MASS, isMega ? 1 : 0);
     if (!id) throw new Error('Coin creation failed');
-    this.px.px_config(id, 0, 0.10, 0.30, 1);
-    if (isMega) this.px.px_iter?.(id, 64, 16);
+    if (!isMega) this.px.px_config(id, 0, 0.10, 0.30, 1);
     const hy = yaw * 0.5, hx = rx * 0.5, hz = rz * 0.5;
     const cy = Math.cos(hy), sy = Math.sin(hy);
     const cx = Math.cos(hx), sx = Math.sin(hx);
@@ -300,6 +305,7 @@ export class JackpotTable {
     const qy = sy * cx * cz - cy * sx * sz;
     const qz = cy * cx * sz - sy * sx * cz;
     this.px.px_place(id, x, y, z, qx, qy, qz, qw);
+    if (isMega) this.px.px_target(id, x, y, z, qx, qy, qz, qw);
     const c: JackpotCoin = { id, x, y, z, qx, qy, qz, qw, value, tower, exit: 0, age: 0, fromDeck, dropped: false, shower };
     this.disks.push(c);
     return c;
@@ -543,7 +549,7 @@ export class JackpotTable {
       const x = LANES[(start + i) % LANES.length];
       const z = 8.45;
       if (this.occupied2D(x, z, 1.55 ** 2)) continue;
-      for (let row = 0; row < ROWS; row++) this.ring(x, z, this.built + 4, SIDES, ROWS, row, 0.02);
+      for (let row = 0; row < ROWS; row++) this.ring(x, z, 10 + this.built, SIDES, ROWS, row, 0.02);
       this.built++;
       run.towers--;
       this.events.push({ kind: 'drop', x, y: 1.5, z, value: 25 });
@@ -558,14 +564,14 @@ export class JackpotTable {
     return { x, y: JP_UPPER_Y + 0.85, z };
   }
 
-  // Spawn a real PhysX word coin right at the exact deck spot where the flying overlay coin landed!
-  spawnWordCoin(x: number, z: number, tier: 'common' | 'silver' | 'gold') {
+  // Spawn a real PhysX silver word coin right at the exact deck spot where the flying overlay coin landed!
+  spawnWordCoin(x: number, z: number, _tier: 'common' | 'silver' | 'gold') {
     if (this.disks.length >= JP_CAPACITY) return false;
     for (const dz of [0, -0.5, 0.5]) {
       const cz = Math.max(0.9, Math.min(this.upperFace - 0.65, z + dz));
       const y = JP_UPPER_Y + 0.9;
       if (this.occupied3D(x, y, cz, 0.48)) continue;
-      const val = tier === 'gold' ? 5 : tier === 'silver' ? 3 : 1;
+      const val = 1;
       const c = this.add(x, y, cz, 0, val, 1);
       c.qx = Math.sin(0.55); c.qw = Math.cos(0.55); c.qy = 0;
       this.px.px_place(c.id, x, y, cz, c.qx, 0, 0, c.qw);
@@ -575,7 +581,7 @@ export class JackpotTable {
     }
     // Fallback slightly higher so typed word coins are never dropped silently on a packed deck.
     const y = JP_UPPER_Y + 2.2;
-    const val = tier === 'gold' ? 5 : tier === 'silver' ? 3 : 1;
+    const val = 1;
     const c = this.add(x, y, Math.max(0.95, Math.min(this.upperFace - 0.7, z)), 0, val, 1);
     this.px.px_velocity(c.id, (this.rand() - 0.5) * 0.6, -5.8, 0.45, 14, 1.5, (this.rand() - 0.5) * 3);
     this.events.push({ kind: 'chute', x, y, z, value: val });

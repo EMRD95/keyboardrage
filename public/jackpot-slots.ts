@@ -510,7 +510,7 @@ export class JackpotCabinet {
     const mesh = new THREE.Mesh(this.trailGeo, mat);
     mesh.renderOrder = 22;
     const trailMat = new THREE.MeshBasicMaterial({
-      color: tier === 'gold' ? '#b684ff' : tier === 'silver' ? '#7df9ff' : '#ffd478',
+      color: tier === 'gold' ? '#ffd478' : tier === 'silver' ? '#7df9ff' : '#dce8f5',
       transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false,
     });
     const trail = new THREE.Mesh(this.trailGeo, trailMat);

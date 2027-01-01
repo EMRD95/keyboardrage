@@ -139,8 +139,8 @@ function buildCoinAtlas(kind: 'brass' | 'jade' | 'ruby' | 'koi') {
   albedoC.width = albedoC.height = ATLAS_SIZE;
   const g = albedoC.getContext('2d')!;
 
-  const isSilverRim = kind === 'jade';
-  g.fillStyle = isSilverRim ? '#b9cadb' : '#c98e2d';
+  const isSilverRim = true;
+  g.fillStyle = '#bccad8';
   g.fillRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
   drawKrCoinFace(g, ATLAS_SIZE * 0.5, FACE_BOX * 0.5, FACE_BOX * 0.468, kind);
 
@@ -252,18 +252,15 @@ function buildCoinAtlas(kind: 'brass' | 'jade' | 'ruby' | 'koi') {
       ad[o + 1] = Math.min(255, Math.round(ad[o + 1] * cavity));
       ad[o + 2] = Math.min(255, Math.round(ad[o + 2] * cavity));
 
-      // Height-driven micro-roughness: polished raised crests (~0.21-0.25) vs satin field (~0.37-0.43)!
+      // All silver PBR response: polished raised crests (~0.20-0.24) vs satin brushed silver field (~0.36-0.41)!
       const rad = Math.hypot((x - ATLAS_SIZE * 0.5) / (FACE_BOX * 0.468), (y - FACE_BOX * 0.5) / (FACE_BOX * 0.468));
-      let rough = 0.40 - mc * 0.18, metal = 0.86;
+      let rough = 0.38 - mc * 0.17, metal = 0.90;
       if (kind === 'koi') {
-        if (rad < 0.78) { rough = 0.22 - mc * 0.04; metal = mc > 0.75 ? 0.86 : 0.14; }
-        else { rough = 0.24; metal = 0.90; }
-      } else if (kind === 'jade' || kind === 'ruby') {
-        if (rad < 0.78) { rough = 0.23 - mc * 0.04; metal = mc > 0.75 ? 0.62 : 0.22; }
-        else { rough = 0.25; metal = 0.90; }
+        rough = rad < 0.78 ? 0.24 - mc * 0.04 : 0.22;
+        metal = 0.92;
       } else {
-        rough = Math.max(0.22, Math.min(0.43, 0.44 - mc * 0.21));
-        metal = 0.86;
+        rough = Math.max(0.20, Math.min(0.41, 0.41 - mc * 0.20));
+        metal = 0.90;
       }
       const rv = Math.round(rough * 255);
       const mv = Math.round(metal * 255);
@@ -916,11 +913,11 @@ export class JackpotStage {
       const h1 = (((Math.imul(c.id, 2654435761) >>> 0) % 1000) / 1000) - 0.5;
       const h2 = (((Math.imul(c.id ^ 0x9e3779b9, 1597334677) >>> 0) % 1000) / 1000) - 0.5;
       if (bucket === 0) {
-        // Warm champagne gold <-> rich honey brass <-> slightly aged copper-gold.
+        // Cool brushed sterling silver <-> mirror platinum <-> softly weathered gunmetal silver.
         this.tmpColor.setRGB(
-          ao * (1.00 + h1 * 0.10),
-          ao * (0.98 + h1 * 0.08 + h2 * 0.04),
-          ao * (0.94 + h2 * 0.10),
+          ao * (0.96 + h1 * 0.08),
+          ao * (0.98 + h1 * 0.08 + h2 * 0.02),
+          ao * (1.02 + h2 * 0.07),
         );
       } else {
         const v = ao * (1.00 + h1 * 0.07);
