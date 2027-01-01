@@ -220,14 +220,24 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
     fuse.place(f.x*w,f.y*h+ph*.43,left<1 ? pw*.78*left : 0,Math.max(2,ph*.055));
     if(metal && table)metal.update(table,motion.matches);
     if(jackpotStage && jackpotTable && wheel instanceof JackpotSlots){
-      jackpotCab?.updateFlying(
-        dt,
-        (wx,wz,tier,vx,isJackpot,value)=>{
-          if(isJackpot)jackpotTable.spawnChuteCoin(wx,wz,value,vx);
-          else jackpotTable.spawnWordCoin(wx,wz,tier,vx);
-        },
-        row=>{effects.pegHit(row);},
-      );
+      if(jackpotCab){
+        jackpotCab.syncTowerBar(dt,jackpotTable.towerLocks,jackpotTable.hasMegaTower,motion.matches);
+        jackpotCab.updateFlying(
+          dt,
+          (wx,wz,tier,vx,isJackpot,value,slot)=>{
+            if(slot===jackpotCab.activeChaserIdx && jackpotCab.canLockTowerLetter){
+              const res=jackpotTable.lockTowerLetter(slot);
+              if(res!=='ignored'){
+                jackpotCab.notifyTowerGate(slot,res,jackpotTable.towerLocks);
+                effects.towerLetter(slot,res==='complete');
+              }
+            }
+            if(isJackpot)jackpotTable.spawnChuteCoin(wx,wz,value,vx);
+            else jackpotTable.spawnWordCoin(wx,wz,tier,vx);
+          },
+          row=>{effects.pegHit(row);},
+        );
+      }
       jackpotStage.sync(dt,jackpotTable,wheel,motion.matches,ev=>effects.coinEvent(ev));
     }
   }

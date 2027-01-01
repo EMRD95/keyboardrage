@@ -264,4 +264,38 @@ test('monolithic hollow coin tower stays calm idle, slides forward under avalanc
   assert.equal(tOld.disks.filter(c => c.tower === JP_MEGA_TOWER_ID).length, 256);
   assert.equal(tOld.won, 17);
   assert.equal(tOld.lost, 5);
+
+  // 5. T-O-W-E-R lock progression, rising floor-hatch animation & shattering an existing tower on re-summon!
+  assert.equal(tDone.lockTowerLetter(0), 'locked');
+  assert.equal(tDone.lockTowerLetter(0), 'ignored');
+  assert.equal(tDone.lockTowerLetter(2), 'locked');
+  const lockSnap = tDone.snapshot();
+  assert.equal(lockSnap.towerLocks, 0b00101);
+  const wLocks = await PhysXPusherWorld.create({ dynamicCCD: 'speculative' });
+  t.after(() => wLocks.dispose());
+  const tLocks = new JackpotTable(wLocks, () => {}, lockSnap);
+  assert.equal(tLocks.towerLockMask, 0b00101);
+  assert.equal(tLocks.lockTowerLetter(1), 'locked');
+  assert.equal(tLocks.lockTowerLetter(3), 'locked');
+  assert.equal(tLocks.lockTowerLetter(4), 'complete');
+  assert.equal(tLocks.isMegaRising, true);
+  assert.ok(tLocks.snapshot().mega.y < 0, 'rising tower must start below the floor hatch');
+  const rRise = new KoiRun();
+  rRise.jackpot = new JackpotState();
+  for (let i = 0; i < 95; i++) tLocks.update(1 / 60, rRise);
+  assert.equal(tLocks.isMegaRising, false);
+  assert.equal(tLocks.towerLockMask, 0);
+  const risen = tLocks.snapshot().mega;
+  assert.ok(risen && risen.y >= 1.01 && risen.y <= 1.75 && Math.hypot(risen.qx, risen.qz) < 1e-4, `expected risen upright tower resting on deck/coins, got ${JSON.stringify(risen)}`);
+
+  // Re-summoning T-O-W-E-R while a tower already stands MUST explode tower #1 into 256 loose silver coins AND raise tower #2!
+  const beforeDouble = tLocks.disks.filter(c => c.tower === 0).length;
+  for (let k = 0; k < 4; k++) assert.equal(tLocks.lockTowerLetter(k), 'locked');
+  assert.equal(tLocks.lockTowerLetter(4), 'complete');
+  assert.equal(tLocks.isMegaRising, true);
+  const afterDoubleLoose = tLocks.disks.filter(c => c.tower === 0).length;
+  const afterDoubleMega = tLocks.disks.filter(c => c.tower === JP_MEGA_TOWER_ID).length;
+  assert.equal(afterDoubleLoose, beforeDouble + 256, 'existing tower must shatter into 256 distinct loose coins');
+  assert.equal(afterDoubleMega, 256, 'second hollow tower must spawn and rise right underneath');
+  assert.equal(tLocks.towerLockMask, 0);
 });

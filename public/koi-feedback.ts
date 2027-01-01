@@ -277,6 +277,16 @@ export class Feedback {
       }
     }
   }
+  towerLetter(slot:number,complete:boolean){
+    const notes=[523.25,587.33,659.25,783.99,880.0];
+    if(complete){
+      notes.forEach((f,i)=>this.audio.tone(f*1.5,.24,.065,i*.055,'triangle'));
+      this.audio.tone(130.81,.55,.075,0,'sine');
+    } else {
+      const f=notes[Math.max(0,Math.min(4,slot))]*2;
+      this.audio.coinBounce(f,.14,.068);
+    }
+  }
   pegHit(row:number){
     if(this.time>this.lastDrop+.032){
       this.lastDrop=this.time;

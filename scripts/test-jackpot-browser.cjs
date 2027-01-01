@@ -184,7 +184,7 @@ fs.mkdirSync(out, { recursive: true });
     await page.screenshot({ path: path.join(out, 'v2-desktop-cascade-flow.png') });
 
     // Verify FULL coin + machine state persistence across a real browser refresh mid-avalanche!
-    const snapBytes = await page.evaluate(() => (localStorage.getItem('kr_machine_v5') || '').length);
+    const snapBytes = await page.evaluate(() => (localStorage.getItem('kr_machine_v6') || '').length);
     const beforeReload = await page.evaluate(() => ({
       bank: g.koi.treasure,
       disks: rig.jackpotTable.disks.length,
@@ -195,7 +195,7 @@ fs.mkdirSync(out, { recursive: true });
       upperFace: Number(rig.jackpotTable.upperFace.toFixed(2)),
     }));
     console.log('Before mid-avalanche reload:', { ...beforeReload, snapKB: +(snapBytes / 1024).toFixed(1) });
-    assert.ok(snapBytes > 1000 && snapBytes < 200000, `expected compact kr_machine_v5 snapshot, got ${snapBytes}B`);
+    assert.ok(snapBytes > 1000 && snapBytes < 200000, `expected compact kr_machine_v6 snapshot, got ${snapBytes}B`);
     await page.reload();
     await page.waitForFunction(() => window.g?.words.length && window.rig?.jackpotStage, null, { timeout: 15000 });
     const afterReload = await page.evaluate(() => ({

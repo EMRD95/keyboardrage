@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Frame } from './koi-art.js';
 import {
-  JP_BUMPER, JP_HALF_W, JP_LOWER_EDGE, JP_MEDAL, JP_RADIUS, JP_SHELF_LEN,
+  JP_BUMPER, JP_HALF_W, JP_LOWER_EDGE, JP_MEDAL, JP_MEGA_CENTER_Z, JP_MEGA_TOWER_ID, JP_RADIUS, JP_SHELF_LEN,
   JP_SIDE_OPEN_Z, JP_THICK, JP_UPPER_Y, JP_WIDTH,
   type CoinEvent, type JackpotTable,
 } from './jackpot-table.js';
@@ -59,9 +59,9 @@ function buildArcadeEnv(renderer: THREE.WebGLRenderer) {
   softCard(26, 6, '#ffffff', 1.25, -10, 14, 10, Math.PI / 2.2, 0);
   softCard(26, 6, '#fff0cc', 1.25, 10, 14, 10, Math.PI / 2.2, 0);
   softCard(28, 7, '#d9f6ff', 1.15, 0, 8, -16, 0, 0);
-  softCard(10, 22, '#7df9ff', 1.05, -18, 6, 3, 0, Math.PI / 2);
-  softCard(10, 22, '#b684ff', 1.05, 18, 6, 3, 0, -Math.PI / 2);
-  softCard(34, 10, '#4dffb5', 0.72, 0, 1.5, 18, 0, Math.PI);
+  softCard(10, 22, '#e8d7bc', 0.92, -18, 6, 3, 0, Math.PI / 2);
+  softCard(10, 22, '#c8d6e6', 0.92, 18, 6, 3, 0, -Math.PI / 2);
+  softCard(34, 10, '#d8e3df', 0.55, 0, 1.5, 18, 0, Math.PI);
 
   const rt = pmrem.fromScene(env, 0.068);
   domeTex.dispose();
@@ -462,17 +462,17 @@ type Spark = {
 };
 
 const MAX_SPARKS = 140;
-const MAX_PER_BUCKET = 2000;
-const COL_WIN_A = new THREE.Color('#4dffb5');
-const COL_WIN_B = new THREE.Color('#7df9ff');
-const COL_CHUTE_A = new THREE.Color('#4dffb5');
-const COL_CHUTE_B = new THREE.Color('#b684ff');
-const COL_HOPPER_A = new THREE.Color('#19e3b5');
-const COL_HOPPER_B = new THREE.Color('#7df9ff');
-const COL_BULB_WIN_A = new THREE.Color('#4dffb5');
-const COL_BULB_WIN_B = new THREE.Color('#e8ffff');
-const COL_BULB_IDLE_A = new THREE.Color('#7df9ff');
-const COL_BULB_IDLE_B = new THREE.Color('#b684ff');
+const MAX_PER_BUCKET = 2600;
+const COL_WIN_A = new THREE.Color('#d9b97e');
+const COL_WIN_B = new THREE.Color('#efe7d8');
+const COL_CHUTE_A = new THREE.Color('#e6c990');
+const COL_CHUTE_B = new THREE.Color('#cfd8e2');
+const COL_HOPPER_A = new THREE.Color('#5ea383');
+const COL_HOPPER_B = new THREE.Color('#8bc4a8');
+const COL_BULB_WIN_A = new THREE.Color('#e6c47e');
+const COL_BULB_WIN_B = new THREE.Color('#fff7e6');
+const COL_BULB_IDLE_A = new THREE.Color('#d2c2a3');
+const COL_BULB_IDLE_B = new THREE.Color('#9db1c4');
 
 export class JackpotStage {
   readonly scene = new THREE.Scene();
@@ -496,6 +496,7 @@ export class JackpotStage {
   private bulbPositions: THREE.Vector3[] = [];
   private sparkMesh: THREE.InstancedMesh;
   private sparks: Spark[] = [];
+  private hatchRing: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private baseCam = new THREE.Vector3(0, 17, 30);
   private shake = 0;
   private dummy = new THREE.Object3D();
@@ -543,26 +544,26 @@ export class JackpotStage {
     key.shadow.normalBias = 0.022;
     this.scene.add(key);
 
-    const rim = new THREE.DirectionalLight('#b684ff', 0.62);
+    const rim = new THREE.DirectionalLight('#d4c5ae', 0.65);
     rim.position.set(11, 9, -12);
     this.scene.add(rim);
 
-    this.slotLight = new THREE.PointLight('#a9e8ff', 9, 36, 1.35);
+    this.slotLight = new THREE.PointLight('#fff0d9', 9.5, 36, 1.35);
     this.slotLight.position.set(0, 9.6, 2.4);
     this.scene.add(this.slotLight);
 
     for (const s of [-1, 1]) {
-      const stripFill = new THREE.PointLight(s < 0 ? '#9ef5ff' : '#d2b0ff', 5.2, 22, 1.5);
+      const stripFill = new THREE.PointLight(s < 0 ? '#f0dcc0' : '#c9d6e4', 5.0, 22, 1.5);
       stripFill.position.set(s * 9.6, 4.4, 8.6);
       this.scene.add(stripFill);
     }
 
-    this.hopperLight = new THREE.PointLight('#4dffb5', 13, 14, 1.6);
+    this.hopperLight = new THREE.PointLight('#79ba9b', 10, 14, 1.6);
     this.hopperLight.position.set(0, 0.3, JP_LOWER_EDGE + 0.45);
     this.scene.add(this.hopperLight);
 
     for (const s of [-1, 1]) {
-      const redLight = new THREE.PointLight('#ff4d6d', 4.5, 7.5, 1.8);
+      const redLight = new THREE.PointLight('#ba6669', 3.4, 7.5, 1.8);
       redLight.position.set(s * (JP_HALF_W - 0.6), 0.15, JP_LOWER_EDGE - 0.4);
       this.scene.add(redLight);
     }
@@ -584,11 +585,11 @@ export class JackpotStage {
       color: '#394459', metalness: 0.85, roughness: 0.30,
     });
     const glassMat = new THREE.MeshPhysicalMaterial({
-      color: '#7df9ff', transparent: true, opacity: 0.12, roughness: 0.06, metalness: 0.10,
+      color: '#dce4ec', transparent: true, opacity: 0.10, roughness: 0.06, metalness: 0.10,
       depthWrite: false,
     });
-    this.hopperGlowMat = new THREE.MeshBasicMaterial({ color: '#4dffb5', toneMapped: false });
-    this.chuteGlowMat = new THREE.MeshBasicMaterial({ color: '#7df9ff', toneMapped: false });
+    this.hopperGlowMat = new THREE.MeshBasicMaterial({ color: '#6cb393', toneMapped: false });
+    this.chuteGlowMat = new THREE.MeshBasicMaterial({ color: '#d8cfc0', toneMapped: false });
     this.disposables.push(deckMaps.map, deckMaps.rough, metalBump, deckMat, lacquerMat, brassMat, darkBrassMat, glassMat, this.hopperGlowMat, this.chuteGlowMat);
 
     // 1. Fixed LOWER playfield deck (top surface EXACTLY at y = 0.000).
@@ -665,17 +666,24 @@ export class JackpotStage {
     // 4. Elevated Moving UPPER DECK — top surface matches PhysX JP_UPPER_Y=1.280 EXACTLY (0mm gap/clipping!).
     this.upperDeck = new THREE.Group();
     const upperTop = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH - 0.1, JP_UPPER_Y - 0.08, JP_SHELF_LEN), lacquerMat);
-    upperTop.position.set(0, (JP_UPPER_Y - 0.08) * 0.5 + 0.02, -JP_SHELF_LEN * 0.5);
+    upperTop.position.set(0, (JP_UPPER_Y - 0.08) * 0.5 + 0.02, -0.34 - JP_SHELF_LEN * 0.5);
     upperTop.castShadow = upperTop.receiveShadow = true;
     this.upperDeck.add(upperTop);
 
     const upperPlaySurface = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH - 0.1, 0.06, JP_SHELF_LEN), deckMat);
-    upperPlaySurface.position.set(0, JP_UPPER_Y - 0.03, -JP_SHELF_LEN * 0.5);
+    upperPlaySurface.position.set(0, JP_UPPER_Y - 0.03, -0.34 - JP_SHELF_LEN * 0.5);
     upperPlaySurface.receiveShadow = true;
     this.upperDeck.add(upperPlaySurface);
 
-    const upperLip = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH - 0.08, 0.156, 0.22), brassMat);
-    upperLip.position.set(0, JP_UPPER_Y - 0.084, 0.04);
+    const upperPushFill = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH - 0.1, 1.00, 0.36), lacquerMat);
+    upperPushFill.position.set(0, 0.52, -0.18);
+    upperPushFill.castShadow = upperPushFill.receiveShadow = true;
+    this.upperDeck.add(upperPushFill);
+
+    // Real 35-deg chamfered front lip matching PhysX lipBevelId flush (0mm seam!).
+    const upperLip = new THREE.Mesh(new THREE.BoxGeometry(JP_WIDTH - 0.08, 0.08, 0.44), brassMat);
+    upperLip.position.set(0, 1.119, -0.180);
+    upperLip.rotation.x = 0.61;
     upperLip.castShadow = true;
     this.upperDeck.add(upperLip);
 
@@ -793,6 +801,20 @@ export class JackpotStage {
     this.sparkMesh.frustumCulled = false;
     this.scene.add(this.sparkMesh);
     this.disposables.push(sparkGeo, sparkMat);
+
+    // Glowing octagonal floor hatch ring that flares open when a new T-O-W-E-R rises from below!
+    const hatchGeo = new THREE.RingGeometry(1.08, 1.56, 8);
+    hatchGeo.rotateX(-Math.PI / 2);
+    hatchGeo.rotateY(Math.PI / 8);
+    const hatchMat = new THREE.MeshBasicMaterial({
+      color: '#e6c27a', transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+    });
+    this.hatchRing = new THREE.Mesh(hatchGeo, hatchMat);
+    this.hatchRing.position.set(0, 0.012, JP_MEGA_CENTER_Z);
+    this.hatchRing.visible = false;
+    this.scene.add(this.hatchRing);
+    this.disposables.push(hatchGeo, hatchMat);
   }
 
   private emitSpark(x: number, y: number, z: number, colorHex: string, count: number, spread = 2.6, up = 4.2) {
@@ -864,10 +886,10 @@ export class JackpotStage {
       this.chuteGlowMat.color.copy(COL_CHUTE_A).lerp(COL_CHUTE_B, 0.5 * pulse);
       this.hopperLight.intensity = 13 + win * 9;
     } else {
-      this.slotLight.color.setHex(0xa9e8ff);
-      this.slotLight.intensity = 9;
-      this.chuteGlowMat.color.setHex(0x7df9ff);
-      this.hopperLight.intensity = 13 + progress * 6;
+      this.slotLight.color.setHex(0xfff0d9);
+      this.slotLight.intensity = 9.5;
+      this.chuteGlowMat.color.setHex(0xd8cfc0);
+      this.hopperLight.intensity = 10 + progress * 4.5;
     }
     this.hopperGlowMat.color.copy(COL_HOPPER_A).lerp(COL_HOPPER_B, progress * 0.65 + win * 0.4);
 
@@ -893,15 +915,15 @@ export class JackpotStage {
       onEvent?.(ev);
       if (reduced) continue;
       if (ev.kind === 'tower') {
-        this.emitSpark(ev.x, ev.y, ev.z, '#eef8ff', 10, 3.2, 4.4);
-        this.emitSpark(ev.x, ev.y, ev.z, '#7df9ff', 6, 3.8, 3.6);
+        this.emitSpark(ev.x, ev.y, ev.z, '#f7f1e3', 10, 3.2, 4.4);
+        this.emitSpark(ev.x, ev.y, ev.z, '#e0b972', 6, 3.8, 3.6);
         this.shake = Math.min(0.28, this.shake + 0.12);
       } else if (ev.kind === 'towerCrack') {
-        this.emitSpark(ev.x, ev.y, ev.z, '#7df9ff', 5, 2.2, 2.4);
+        this.emitSpark(ev.x, ev.y, ev.z, '#e8d2a6', 5, 2.2, 2.4);
         this.shake = Math.min(0.18, this.shake + 0.035);
-      } else if (ev.kind === 'chute') { if (Math.random() < 0.45) this.emitSpark(ev.x, ev.y, ev.z, ev.value >= 25 ? '#7df9ff' : '#b684ff', 1, 1.4, 2.0); }
-      else if (ev.kind === 'win') this.emitSpark(ev.x, 0.2, ev.z, ev.value >= 25 ? '#7df9ff' : '#4dffb5', ev.value >= 25 ? 4 : 1, 1.6, 3.2);
-      else if (ev.kind === 'drop' && Math.random() < 0.30) this.emitSpark(ev.x, ev.y, ev.z, '#7df9ff', 1, 1.0, 1.8);
+      } else if (ev.kind === 'chute') { if (Math.random() < 0.45) this.emitSpark(ev.x, ev.y, ev.z, ev.value >= 25 ? '#fff2d6' : '#c9d6e4', 1, 1.4, 2.0); }
+      else if (ev.kind === 'win') this.emitSpark(ev.x, 0.2, ev.z, ev.value >= 25 ? '#f5e2ba' : '#8fd0b0', ev.value >= 25 ? 4 : 1, 1.6, 3.2);
+      else if (ev.kind === 'drop' && Math.random() < 0.30) this.emitSpark(ev.x, ev.y, ev.z, '#dfe8f0', 1, 1.0, 1.8);
     }
 
     // Subtle damped arcade camera thump while the hollow centerpiece tower collapses!
@@ -917,11 +939,24 @@ export class JackpotStage {
       this.camera.position.copy(this.baseCam);
     }
 
+    // Glowing floor hatch opens cleanly underneath the rising centerpiece coin tower!
+    if (table.isMegaRising) {
+      const p = table.megaRiseProgress;
+      this.hatchRing.visible = true;
+      this.hatchRing.material.opacity = Math.sin(p * Math.PI) * 0.90;
+      const sc = 0.88 + 0.16 * Math.sin(p * Math.PI);
+      this.hatchRing.scale.set(sc, 1, sc);
+    } else if (this.hatchRing.visible) {
+      this.hatchRing.visible = false;
+    }
+
     // Populate the 4 PBR InstancedMesh coin buckets with per-coin patina + pile-depth AO!
     const counts = [0, 0, 0, 0];
     const disks = table.disks;
     for (let i = 0; i < disks.length; i++) {
       const c = disks[i];
+      // Hide underground tower coins cleanly below y = 0 so the tower emerges out of the hatch!
+      if (c.tower === JP_MEGA_TOWER_ID && c.y < -JP_THICK * 0.45) continue;
       const bucket = c.value >= 25 ? 3 : c.value >= 5 ? 2 : c.value >= 3 ? 1 : 0;
       const idx = counts[bucket]++;
       this.tmpPos.set(c.x, c.y, c.z);

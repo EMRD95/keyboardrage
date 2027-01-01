@@ -5,11 +5,11 @@ import type { KoiRun } from './koi-engine.js';
 // electric cyan (#7df9ff), ultraviolet (#b684ff), mint (#4dffb5), hot crimson (#ff4d6d),
 // and sleek minted sterling silver coins for maximum contrast on the dark playfield.
 
-export const KR_CYAN = '#7df9ff';
-export const KR_VIOLET = '#b684ff';
-export const KR_MINT = '#4dffb5';
-export const KR_DANGER = '#ff4d6d';
-export const KR_GOLD = '#ffd478';
+export const KR_CYAN = '#90b6d1';
+export const KR_VIOLET = '#c9a97e';
+export const KR_MINT = '#7bc09e';
+export const KR_DANGER = '#cf6d72';
+export const KR_GOLD = '#dfb46a';
 
 function roundedKey(c: Pen, x: number, y: number, w: number, h: number, r: number, top: string, bot: string, rim: string) {
   // Subtle outer ambient glow + beveled mechanical keycap silhouette.
@@ -337,7 +337,7 @@ export function krFlyingCoinCanvas(_tier: 'common' | 'silver' | 'gold'): HTMLCan
   return c;
 }
 
-// Sleek KeyboardRage obsidian void background with cyan/violet ambient nebula & horizon grid.
+// Refined dark charcoal-slate studio backdrop with warm champagne & cool steel atmospheric light.
 export function krBackdropCanvas(tall: boolean): HTMLCanvasElement {
   const w = tall ? 720 : 1280;
   const h = tall ? 1280 : 720;
@@ -345,33 +345,33 @@ export function krBackdropCanvas(tall: boolean): HTMLCanvasElement {
   const g = c.getContext('2d')!;
 
   const bg = g.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, '#020308');
-  bg.addColorStop(0.42, '#060912');
-  bg.addColorStop(1, '#020205');
+  bg.addColorStop(0, '#0c0d10');
+  bg.addColorStop(0.45, '#14161b');
+  bg.addColorStop(1, '#0b0c0e');
   g.fillStyle = bg; g.fillRect(0, 0, w, h);
 
-  // Signature KeyboardRage cyan & ultraviolet atmospheric glows flanking the cabinet.
-  const cyanGlow = g.createRadialGradient(w * 0.14, h * 0.36, 10, w * 0.14, h * 0.36, w * 0.44);
-  cyanGlow.addColorStop(0, 'rgba(125, 249, 255, 0.20)');
-  cyanGlow.addColorStop(0.55, 'rgba(125, 249, 255, 0.05)');
-  cyanGlow.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = cyanGlow; g.fillRect(0, 0, w, h);
+  // Subtle warm champagne & cool slate studio vignettes flanking the cabinet.
+  const leftGlow = g.createRadialGradient(w * 0.14, h * 0.36, 10, w * 0.14, h * 0.36, w * 0.44);
+  leftGlow.addColorStop(0, 'rgba(182, 160, 128, 0.14)');
+  leftGlow.addColorStop(0.55, 'rgba(182, 160, 128, 0.04)');
+  leftGlow.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = leftGlow; g.fillRect(0, 0, w, h);
 
-  const violetGlow = g.createRadialGradient(w * 0.86, h * 0.32, 10, w * 0.86, h * 0.32, w * 0.46);
-  violetGlow.addColorStop(0, 'rgba(182, 132, 255, 0.20)');
-  violetGlow.addColorStop(0.55, 'rgba(182, 132, 255, 0.05)');
-  violetGlow.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = violetGlow; g.fillRect(0, 0, w, h);
+  const rightGlow = g.createRadialGradient(w * 0.86, h * 0.32, 10, w * 0.86, h * 0.32, w * 0.46);
+  rightGlow.addColorStop(0, 'rgba(130, 154, 178, 0.14)');
+  rightGlow.addColorStop(0.55, 'rgba(130, 154, 178, 0.04)');
+  rightGlow.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = rightGlow; g.fillRect(0, 0, w, h);
 
   const lowGlow = g.createRadialGradient(w * 0.5, h * 0.88, 20, w * 0.5, h * 0.88, w * 0.55);
-  lowGlow.addColorStop(0, 'rgba(77, 255, 181, 0.10)');
+  lowGlow.addColorStop(0, 'rgba(123, 192, 158, 0.08)');
   lowGlow.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = lowGlow; g.fillRect(0, 0, w, h);
 
-  // Subtle geometric perspective horizon grid behind the machine (pure KeyboardRage synth-arcade!).
+  // Restrained architectural perspective grid behind the machine.
   const hz = h * 0.46;
   g.save();
-  g.strokeStyle = 'rgba(125, 249, 255, 0.075)';
+  g.strokeStyle = 'rgba(205, 196, 180, 0.05)';
   g.lineWidth = 1;
   for (let i = -14; i <= 14; i++) {
     g.beginPath();
@@ -382,24 +382,23 @@ export function krBackdropCanvas(tall: boolean): HTMLCanvasElement {
   for (let j = 0; j < 14; j++) {
     const t = (j / 14) ** 2.1;
     const y = hz + t * (h - hz);
-    g.strokeStyle = `rgba(${j % 2 ? '182,132,255' : '125,249,255'}, ${(0.03 + 0.06 * t).toFixed(3)})`;
+    g.strokeStyle = `rgba(${j % 2 ? '196,178,148' : '150,168,186'}, ${(0.02 + 0.04 * t).toFixed(3)})`;
     g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
   }
-  // Subtle crisp top diagnostic hairline dot grid.
-  g.fillStyle = 'rgba(255,255,255,0.065)';
+  g.fillStyle = 'rgba(235,228,216,0.045)';
   const step = tall ? 44 : 52;
   for (let y = 26; y < hz; y += step) {
     for (let x = 26; x < w; x += step) {
       g.fillRect(x, y, 2, 2);
     }
   }
-  // Soft glowing ambient particles.
+  // Soft warm ambient dust motes.
   let s = tall ? 719 : 313;
   const rand = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
-  for (let i = 0; i < 65; i++) {
+  for (let i = 0; i < 55; i++) {
     const px = rand() * w, py = rand() * h * 0.92;
-    const r = 1 + rand() * 2.2;
-    g.fillStyle = i % 3 === 0 ? 'rgba(125,249,255,0.28)' : i % 3 === 1 ? 'rgba(182,132,255,0.24)' : 'rgba(255,255,255,0.16)';
+    const r = 1 + rand() * 2.0;
+    g.fillStyle = i % 3 === 0 ? 'rgba(220,200,166,0.18)' : i % 3 === 1 ? 'rgba(175,195,212,0.15)' : 'rgba(240,238,232,0.12)';
     g.beginPath(); g.arc(px, py, r, 0, Math.PI * 2); g.fill();
   }
   g.restore();
@@ -407,7 +406,7 @@ export function krBackdropCanvas(tall: boolean): HTMLCanvasElement {
   return c;
 }
 
-// Sleek KeyboardRage bottom console plate (glassmorphic obsidian + cyan/violet hairline border).
+// Brushed-slate & champagne bottom console plate.
 export function krConsolePlate(c: Pen, w: number, h: number, r: KoiRun) {
   const m = w / 2;
   const chamf = h * 0.28;
@@ -423,13 +422,13 @@ export function krConsolePlate(c: Pen, w: number, h: number, r: KoiRun) {
     c.closePath();
   };
   const border = c.createLinearGradient(0, 0, w, 0);
-  border.addColorStop(0, 'rgba(125,249,255,0.55)');
-  border.addColorStop(0.5, 'rgba(255,255,255,0.32)');
-  border.addColorStop(1, 'rgba(182,132,255,0.55)');
+  border.addColorStop(0, 'rgba(198,176,142,0.52)');
+  border.addColorStop(0.5, 'rgba(232,226,216,0.34)');
+  border.addColorStop(1, 'rgba(144,182,209,0.48)');
   c.fillStyle = border; shape(1); c.fill();
   const fill = c.createLinearGradient(0, 0, 0, h);
-  fill.addColorStop(0, 'rgba(12, 16, 26, 0.94)');
-  fill.addColorStop(1, 'rgba(5, 7, 13, 0.96)');
+  fill.addColorStop(0, 'rgba(20, 22, 27, 0.95)');
+  fill.addColorStop(1, 'rgba(11, 12, 16, 0.97)');
   c.fillStyle = fill; shape(3); c.fill();
 
   const font = Math.min(h, w * 0.166);

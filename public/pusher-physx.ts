@@ -108,6 +108,7 @@ export class PhysXPusherWorld {
   private material: any;
   private disposed = false;
   private medalMaterial:any;
+  private shelfMaterial:any;
   private towerMaterial:any;
   private dies = new Map<string,{mesh:any;geometry:any}>();
   private profile?: { facets:number; collisionFacets?:number; collisionBevel?:boolean; bevel:number; grip:number; slide:number; bed:number; iterations?:number; sleep?:number };
@@ -126,9 +127,9 @@ export class PhysXPusherWorld {
   private constructor(private readonly p: any, private readonly dynamicCCD: 'sweep' | 'speculative') {
     this.imports = {
       px_init: gravity => this.init(gravity),
-      px_box: (x,y,z,hx,hy,hz,mass,kinematic) => {
+      px_box: (x,y,z,hx,hy,hz,mass,kinematic,slick) => {
         const g = new p.PxBoxGeometry(hx,hy,hz);
-        try { return this.body(g,x,y,z,mass,!!kinematic); } finally { p.destroy(g); }
+        try { return this.body(g,x,y,z,mass,!!kinematic,undefined,slick?this.shelfMaterial:undefined); } finally { p.destroy(g); }
       },
       px_coin: (x,y,z,r,h,mass,kinematic) => this.coin(x,y,z,r,h,mass,!!kinematic),
       px_ring: (x,y,z,ringR,halfH,wallHalf,sides,mass) => this.ring(x,y,z,ringR,halfH,wallHalf,sides,mass),
@@ -214,6 +215,9 @@ export class PhysXPusherWorld {
     this.material = this.physics.createMaterial(f?.bed??.08,f?.bed??.08,.02);
     if(f){
       this.medalMaterial=this.physics.createMaterial(f.grip,f.slide,.025);
+      // Frictionless polished upper tray: coins resting on it stay put instead of riding back and forth with it.
+      this.shelfMaterial=this.physics.createMaterial(0,0,.01);
+      this.shelfMaterial.setFrictionCombineMode(p.PxCombineModeEnum.eMIN);
       // Low sliding friction lets the weighted hollow tower glide forward when pushed by coins.
       this.towerMaterial=this.physics.createMaterial(.07,.045,.015);
     }
@@ -226,13 +230,13 @@ export class PhysXPusherWorld {
     const t=new p.PxTransform(v,q); p.destroy(v);p.destroy(q);return t;
   }
 
-  private body(geometry:any,x:number,y:number,z:number,mass:number,kinematic:boolean,medal?:{r:number;h:number}): number {
+  private body(geometry:any,x:number,y:number,z:number,mass:number,kinematic:boolean,medal?:{r:number;h:number},mat?:any): number {
     if (!this.scene || this.disposed) return 0;
     const p=this.p, t=this.transform(x,y,z), dynamic=mass>0 || kinematic;
     const actor=dynamic?this.physics.createRigidDynamic(t):this.physics.createRigidStatic(t);
     p.destroy(t);
     const flags=new p.PxShapeFlags(p.PxShapeFlagEnum.eSIMULATION_SHAPE|p.PxShapeFlagEnum.eSCENE_QUERY_SHAPE);
-    const shape=this.physics.createShape(geometry,medal?this.medalMaterial:this.material,true,flags);
+    const shape=this.physics.createShape(geometry,mat??(medal?this.medalMaterial:this.material),true,flags);
     p.destroy(flags);
     // The vendor default shader ORs word2 into pair flags. Scene/body flags
     // alone do NOT enable sweep CCD contact detection.
@@ -512,6 +516,7 @@ export class PhysXPusherWorld {
     for(const d of this.dies.values()){this.p.destroy(d.geometry);d.mesh.release();}
     this.dies.clear();
     this.towerMaterial?.release();this.towerMaterial=undefined;
+    this.shelfMaterial?.release();this.shelfMaterial=undefined;
     this.medalMaterial?.release();this.medalMaterial=undefined;
     this.material?.release();this.material=undefined;
     if(this.dispatcher)this.p.destroy(this.dispatcher);this.dispatcher=undefined;

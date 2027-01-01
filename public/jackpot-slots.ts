@@ -6,9 +6,9 @@ import { TRIAL, type KoiRun } from './koi-engine.js';
 import { slotSheet } from './koi-festival-art.js';
 import { krFlyingCoinCanvas } from './jackpot-art.js';
 
-const CHROME = ['#3b495e', '#b6c9de', '#f2f7ff', '#7d92ab', '#2a3447', '#cfe3f5', '#4a5a73'];
-const CHASSIS = ['#05070e', '#0c111e', '#141c30', '#0a0f1c', '#04060b'];
-const NEON_RIM = ['#7df9ff', '#9ec5ff', '#b684ff'];
+const CHROME = ['#3d444e', '#b6bcc5', '#eceae4', '#868f9c', '#2b3038', '#cfd4db', '#4c5460'];
+const CHASSIS = ['#0e0f12', '#17191f', '#1f2229', '#14161b', '#0a0b0e'];
+const NEON_RIM = ['#cbb087', '#dce2e8', '#8d9fb3'];
 
 // Computes the grand wide slot backglass occupying the upper ~40% of the screen so the
 // ENTIRE two-deck 3D coin pusher (rear chute, upper moving shelf, waterfall drop, lower deck,
@@ -86,21 +86,21 @@ function drawCabinet(c: Pen, r: SlotRect) {
   for (let i = 0; i < 3; i++) {
     const sx = winX + winW * ((i + 0.5) / 3);
     const sw = Math.min(48, winW * 0.085);
-    c.fillStyle = 'rgba(125,249,255,0.34)';
+    c.fillStyle = 'rgba(218,195,152,0.34)';
     c.beginPath();
     c.roundRect(sx - sw * 0.5, winTop - 3, sw, 5, 2.5);
     c.fill();
   }
 
-  // Sleek alternating electric cyan / ultraviolet LED nodes on both pillars.
+  // Subtle alternating warm champagne / cool steel LED nodes on both pillars.
   const bulbR = Math.max(2.6, Math.min(4.2, winX * 0.14));
   const count = narrow ? 5 : 6;
   for (const bx of [winX * 0.48, w - winX * 0.48]) {
     for (let i = 0; i < count; i++) {
       const by = winTop + (winH * (i + 0.5)) / count;
-      const cyan = i % 2 === 0;
-      light(c, bx, by, bulbR * 3.0, cyan ? '#7df9ff88' : '#b684ff88', '#00000000');
-      c.fillStyle = cyan ? '#d6feff' : '#efe3ff';
+      const warm = i % 2 === 0;
+      light(c, bx, by, bulbR * 2.8, warm ? '#e6c58b66' : '#a8c0d466', '#00000000');
+      c.fillStyle = warm ? '#f4e8d2' : '#dfe8f0';
       c.beginPath(); c.arc(bx, by, bulbR, 0, Math.PI * 2); c.fill();
     }
   }
@@ -108,24 +108,24 @@ function drawCabinet(c: Pen, r: SlotRect) {
 
 function drawStakePlaque(c: Pen, w: number, h: number, wpm: number, mult: number, progressMs: number, boost: number, dirty: boolean, activeMult: number, busy: boolean) {
   const turboOn = !dirty && boost > 1.15;
-  c.fillStyle = gradient(c, 0, 0, w, h, turboOn ? ['#4dffb5', '#7df9ff', '#b684ff'] : ['rgba(125,249,255,0.55)', 'rgba(255,255,255,0.22)', 'rgba(182,132,255,0.55)']);
+  c.fillStyle = gradient(c, 0, 0, w, h, turboOn ? ['#80c4a2', '#e0bc7a', '#9ab6cc'] : ['rgba(203,176,135,0.48)', 'rgba(232,226,216,0.20)', 'rgba(144,178,204,0.42)']);
   c.beginPath(); c.roundRect(0, 0, w, h, 14); c.fill();
-  c.fillStyle = gradient(c, 0, 0, 0, h, ['#070b14', '#0d1322', '#060912']);
+  c.fillStyle = gradient(c, 0, 0, 0, h, ['#121419', '#191c23', '#0e1014']);
   c.beginPath(); c.roundRect(2, 2, w - 4, h - 4, 12); c.fill();
 
   const cx = w / 2;
   const shownMult = busy ? activeMult : mult;
-  if (busy || turboOn) light(c, cx, h * 0.25, w * 0.44, turboOn ? '#4dffb544' : '#7df9ff44', '#00000000');
-  letters(c, '×' + shownMult, cx, h * 0.26, Math.min(w * 0.38, h * 0.19), busy || turboOn ? '#4dffb5' : '#ffd478', 900);
-  letters(c, `${wpm}`, cx, h * 0.45, Math.min(w * 0.24, h * 0.11), '#7df9ff', 800);
-  letters(c, 'WPM', cx, h * 0.54, Math.min(w * 0.12, h * 0.055), '#95a4be', 700, 1);
+  if (busy || turboOn) light(c, cx, h * 0.25, w * 0.44, turboOn ? '#7bc09e33' : '#e0bc7a33', '#00000000');
+  letters(c, '×' + shownMult, cx, h * 0.26, Math.min(w * 0.38, h * 0.19), busy || turboOn ? '#8ad1ae' : '#e3b96e', 900);
+  letters(c, `${wpm}`, cx, h * 0.45, Math.min(w * 0.24, h * 0.11), '#9ec0d9', 800);
+  letters(c, 'WPM', cx, h * 0.54, Math.min(w * 0.12, h * 0.055), '#9aa1ae', 700, 1);
 
   const bw = w * 0.72, bh = Math.max(8, h * 0.055), bx = cx - bw / 2, by = h * 0.65;
-  c.fillStyle = '#0e1628';
+  c.fillStyle = '#1b1f27';
   c.beginPath(); c.roundRect(bx, by, bw, bh, bh / 2); c.fill();
   const pct = dirty ? 0 : Math.min(1, Math.max(0, progressMs / TRIAL));
   if (pct > 0) {
-    c.fillStyle = gradient(c, bx, 0, bx + bw, 0, turboOn ? ['#4dffb5', '#7df9ff', '#ffdf6b'] : ['#7df9ff', '#b684ff', '#4dffb5']);
+    c.fillStyle = gradient(c, bx, 0, bx + bw, 0, turboOn ? ['#7fc4a2', '#e0bc7a', '#f0d89e'] : ['#8fb6d1', '#c9a97e', '#7bc09e']);
     c.beginPath(); c.roundRect(bx, by, bw * pct, bh, bh / 2); c.fill();
   }
   c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = 1;
@@ -134,23 +134,23 @@ function drawStakePlaque(c: Pen, w: number, h: number, wpm: number, mult: number
     c.beginPath(); c.moveTo(nx, by + 1); c.lineTo(nx, by + bh - 1); c.stroke();
   }
   const barLabel = turboOn ? `⚡ ${boost.toFixed(1)}× · ${(progressMs / 1000).toFixed(1)}s` : `${(progressMs / 1000).toFixed(1)}s / 15s`;
-  letters(c, barLabel, cx, h * 0.78, Math.min(w * 0.125, h * 0.056), dirty ? '#ff4d6d' : turboOn ? '#4dffb5' : '#f8f8f2', 700);
-  letters(c, '61%', cx, h * 0.89, Math.min(w * 0.13, h * 0.058), '#4dffb5', 800);
+  letters(c, barLabel, cx, h * 0.78, Math.min(w * 0.125, h * 0.056), dirty ? '#cf6d72' : turboOn ? '#8ad1ae' : '#f0ece4', 700);
+  letters(c, '61%', cx, h * 0.89, Math.min(w * 0.13, h * 0.058), '#84c4a4', 800);
 }
 
 function drawPayPlaque(c: Pen, w: number, h: number, sheet: HTMLCanvasElement, mult: number) {
-  c.fillStyle = gradient(c, 0, 0, w, h, ['rgba(182,132,255,0.55)', 'rgba(255,255,255,0.22)', 'rgba(125,249,255,0.55)']);
+  c.fillStyle = gradient(c, 0, 0, w, h, ['rgba(144,178,204,0.44)', 'rgba(232,226,216,0.20)', 'rgba(203,176,135,0.48)']);
   c.beginPath(); c.roundRect(0, 0, w, h, 14); c.fill();
-  c.fillStyle = gradient(c, 0, 0, 0, h, ['#070b14', '#0d1322', '#060912']);
+  c.fillStyle = gradient(c, 0, 0, 0, h, ['#121419', '#191c23', '#0e1014']);
   c.beginPath(); c.roundRect(2, 2, w - 4, h - 4, 12); c.fill();
 
   const rows: [number, string, string][] = [
-    [0, `${150 * mult}`, '#ffd478'],
-    [1, `${45 * mult}`, '#4dffb5'],
-    [5, `${30 * mult}`, '#7df9ff'],
-    [3, `${22 * mult}`, '#e6edf7'],
-    [4, `${16 * mult}`, '#b684ff'],
-    [2, `${10 * mult}`, '#ff708c'],
+    [0, `${150 * mult}`, '#e3b96e'],
+    [1, `${45 * mult}`, '#84c4a4'],
+    [5, `${30 * mult}`, '#9ec0d9'],
+    [3, `${22 * mult}`, '#e6e2da'],
+    [4, `${16 * mult}`, '#cbb087'],
+    [2, `${10 * mult}`, '#d1787d'],
   ];
   const padY = h * 0.075;
   const rowH = (h - padY * 2 - h * 0.14) / rows.length;
@@ -248,10 +248,10 @@ void main() {
   float seam = 1.0 - smoothstep(0.0, 0.032, min(cellV, 1.0 - cellV));
   drumBase = mix(drumBase, vec3(0.42, 0.62, 0.85), seam * 0.25);
 
-  // Payline band highlight behind the center row (subtle cyan idle, electric mint/cyan win).
+  // Payline band highlight behind the center row (subtle slate idle, warm sage/champagne win).
   float centerBand = smoothstep(0.34, 0.25, abs(ly - 0.5));
   float pulse = uReduced > 0.5 ? 1.0 : (0.72 + 0.28 * sin(uTime * 11.0));
-  drumBase += mix(vec3(0.03, 0.05, 0.07), vec3(0.12, 0.42, 0.34) * pulse + vec3(0.18, 0.24, 0.30) * uFlash, matched) * centerBand;
+  drumBase += mix(vec3(0.035, 0.038, 0.044), vec3(0.14, 0.28, 0.21) * pulse + vec3(0.22, 0.18, 0.12) * uFlash, matched) * centerBand;
 
   // Exact center-row Jacobian so symbols remain 1:1 round across wide backglass & tall mobile reels.
   float cellW = (uAspect / 3.0) * (lxMax - lxMin);
@@ -285,20 +285,16 @@ void main() {
   colOut *= 0.42 + 0.58 * sideShade * (0.35 + 0.65 * topBotShade);
   colOut += vec3(0.08, 0.11, 0.12) * pow(max(0.0, 1.0 - abs(ly - 0.72) * 4.5), 2.5) * sideShade * 0.45;
 
-  // Payline border frame across the center row (calm cyan hairline normally, mint pulse on win).
+  // Payline border frame across the center row (warm muted brass hairline, sage pulse on win).
   float boxY = abs(ly - 0.5);
   float lineH = step(0.172, boxY) * step(boxY, 0.184);
   float lineColorMix = matched > 0.5 && uFlash > 0.02 ? 1.0 : 0.0;
-  vec3 frameCol = mix(vec3(0.49, 0.97, 1.0) * 0.30, vec3(0.30, 1.0, 0.71) * pulse, lineColorMix);
-  colOut = mix(colOut, frameCol, lineH * (lineColorMix > 0.5 ? 0.95 : 0.50));
+  vec3 frameCol = mix(vec3(0.76, 0.68, 0.52) * 0.34, vec3(0.50, 0.78, 0.63) * pulse, lineColorMix);
+  colOut = mix(colOut, frameCol, lineH * (lineColorMix > 0.5 ? 0.90 : 0.48));
 
   // Soft dark reading veil in center-horizontal band so white/teal/gold words pop clearly.
   float scrim = smoothstep(0.45, 0.05, abs(vUv.x - 0.5)) * (1.0 - uFlash * matched * 0.55);
   colOut *= 1.0 - 0.26 * scrim;
-
-  // Tiny stopped LED indicator bar at the very bottom of each drum.
-  float led = step(ly, 0.024) * smoothstep(0.28, 0.34, innerX) * smoothstep(0.72, 0.66, innerX);
-  colOut = mix(colOut, mix(vec3(0.2, 0.08, 0.04), vec3(0.25, 1.0, 0.78), isStopped), led);
 
   gl_FragColor = vec4(colOut, 1.0);
 }
@@ -389,16 +385,16 @@ type FlyingCoin = {
 const MAX_PEGS = 64;
 const MAX_BOARD_COINS = 320;
 const MAX_JACKPOT_BOARD_COINS = 240;
-const PEG_COL_IDLE = new THREE.Color('#28546e');
-const PEG_COL_HIT = new THREE.Color('#b8ffff');
-const PEG_COL_GOLD = new THREE.Color('#ffe8a3');
+const PEG_COL_IDLE = new THREE.Color('#1d242c');
+const PEG_COL_HIT = new THREE.Color('#d4c4a6');
+const PEG_COL_GOLD = new THREE.Color('#c9ab73');
 const COIN_TINT_WORD = new THREE.Color('#ffffff');
 const COIN_TINT_JP = new THREE.Color('#e2ecf7');
 const COIN_TINT_CROWN = new THREE.Color('#8e9cb0');
-const TRAIL_WORD_GOLD = new THREE.Color('#ffd478');
-const TRAIL_WORD_BLUE = new THREE.Color('#7df9ff');
-const TRAIL_WORD_BASE = new THREE.Color('#dce8f5');
-const TRAIL_JP = new THREE.Color('#8ee8ff');
+const TRAIL_WORD_GOLD = new THREE.Color('#e3b96e');
+const TRAIL_WORD_BLUE = new THREE.Color('#95bad4');
+const TRAIL_WORD_BASE = new THREE.Color('#d6dce3');
+const TRAIL_JP = new THREE.Color('#cbd5df');
 
 function makePegTex() {
   const c = document.createElement('canvas'); c.width = 64; c.height = 64;
@@ -432,10 +428,10 @@ function makePegRingTex() {
   const c = document.createElement('canvas'); c.width = 64; c.height = 64;
   const g = c.getContext('2d')!;
   const ring = g.createRadialGradient(32, 32, 10, 32, 32, 31);
-  ring.addColorStop(0, 'rgba(125,249,255,0)');
-  ring.addColorStop(0.45, 'rgba(125,249,255,0.85)');
-  ring.addColorStop(0.75, 'rgba(125,249,255,0.28)');
-  ring.addColorStop(1, 'rgba(125,249,255,0)');
+  ring.addColorStop(0, 'rgba(220,206,180,0)');
+  ring.addColorStop(0.45, 'rgba(220,206,180,0.52)');
+  ring.addColorStop(0.75, 'rgba(196,170,126,0.16)');
+  ring.addColorStop(1, 'rgba(220,206,180,0)');
   g.fillStyle = ring;
   g.beginPath(); g.arc(32, 32, 31, 0, Math.PI * 2); g.fill();
   const tex = new THREE.CanvasTexture(c);
@@ -449,12 +445,85 @@ function makeFlyingCoinTex(tier: 'common' | 'silver' | 'gold') {
   return tex;
 }
 
+const TOWER_LETTERS = ['T', 'O', 'W', 'E', 'R'];
+
+function drawTowerBar(
+  c: Pen, w: number, h: number,
+  locks: readonly boolean[], chaserIdx: number, towerActive: boolean,
+  lockFlash: readonly number[], completeFlash: number, _shimmerT: number,
+) {
+  c.clearRect(0, 0, w, h);
+  const gap = Math.max(4, w * 0.008);
+  const cellW = (w - gap * 6) / 5;
+  for (let i = 0; i < 5; i++) {
+    const x = gap + i * (cellW + gap);
+    const locked = locks[i];
+    const lit = i === chaserIdx;
+    const fl = lockFlash[i];
+
+    // Quiet smoked-glass slot (identical for locked & unlocked -> zero distracting boxes!).
+    c.fillStyle = 'rgba(11, 13, 16, 0.42)';
+    c.beginPath();
+    c.roundRect(x, 2, cellW, h - 4, 5);
+    c.fill();
+
+    // Uniform hairline brushed-metal bezel.
+    c.strokeStyle = completeFlash > 0.05
+      ? `rgba(224, 210, 184, ${0.18 + completeFlash * 0.26})`
+      : 'rgba(176, 172, 164, 0.14)';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.roundRect(x, 2, cellW, h - 4, 5);
+    c.stroke();
+
+    // Validated letter stays calmly lit in sage; shifts subtly to warm copper-ivory when the diode passes over it!
+    const fg = locked
+      ? (lit
+          ? (towerActive ? 'rgba(214, 198, 164, 0.78)' : '#e8d7b4')
+          : `rgba(166, 206, 184, ${0.84 + fl * 0.16})`)
+      : completeFlash > 0.12
+        ? '#e8dfc9'
+        : lit
+          ? (towerActive ? 'rgba(196, 190, 178, 0.46)' : 'rgba(224, 216, 200, 0.64)')
+          : 'rgba(175, 172, 166, 0.32)';
+    letters(c, TOWER_LETTERS[i], x + cellW * 0.5, h * 0.44, Math.min(h * 0.52, cellW * 0.28), fg, 800, 2);
+
+    // Small realistic physical LED diode along the very bottom edge (cycles across ALL 5 letters!).
+    const dx = x + cellW * 0.5;
+    const dy = h - 5.5;
+    const dr = Math.max(2.1, Math.min(2.9, h * 0.092));
+    if (lit && !towerActive) {
+      // Distinct warm copper-rose-gold interaction when passing over a locked letter vs soft ivory on unlocked.
+      const glow = locked ? 'rgba(214, 164, 118, 0.42)' : 'rgba(222, 192, 134, 0.34)';
+      light(c, dx, dy, dr * 3.2, glow, 'rgba(0,0,0,0)');
+      c.fillStyle = locked ? '#e8b684' : '#e6cfa0';
+    } else if (lit && towerActive) {
+      c.fillStyle = locked ? 'rgba(194, 152, 112, 0.52)' : 'rgba(176, 156, 120, 0.42)';
+    } else if (locked) {
+      c.fillStyle = 'rgba(128, 178, 152, 0.58)';
+    } else {
+      c.fillStyle = 'rgba(110, 108, 104, 0.24)';
+    }
+    c.beginPath();
+    c.arc(dx, dy, dr, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+
 export class JackpotCabinet {
   readonly sheet: HTMLCanvasElement;
   private tex: THREE.CanvasTexture;
   private cabinetPanel: Panel;
+  private towerPanel: Panel;
   private stakePanel: Panel;
   private payPanel: Panel;
+  private chaserIdx = 0;
+  private chaserClock = 0;
+  private lockCooldown = 0;
+  private shimmerT = 0;
+  private lockFlash = [0, 0, 0, 0, 0];
+  private completeFlash = 0;
+  private lastTowerStamp = '';
   private pegs: Peg[] = [];
   private pegR = 5;
   private coinR = 11;
@@ -503,6 +572,7 @@ export class JackpotCabinet {
     this.coinTex = makeFlyingCoinTex('common');
 
     this.cabinetPanel = new Panel(group, -86, 'jackpot-cabinet');
+    this.towerPanel = new Panel(group, -83.5, 'tower-gates');
     this.stakePanel = new Panel(group, -84, 'jackpot-stake');
     this.payPanel = new Panel(group, -84, 'jackpot-pay');
 
@@ -511,7 +581,7 @@ export class JackpotCabinet {
     this.pegTex = makePegTex();
     this.pegRingTex = makePegRingTex();
     const pegGlowMat = new THREE.MeshBasicMaterial({
-      map: this.pegRingTex, transparent: true, opacity: 0.9,
+      map: this.pegRingTex, transparent: true, opacity: 0.55,
       blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false,
     });
     this.pegGlowMesh = new THREE.InstancedMesh(this.trailGeo, pegGlowMat, MAX_PEGS);
@@ -589,6 +659,56 @@ export class JackpotCabinet {
     this.buildPegs(r);
     this.lastStakeStamp = '';
     this.lastPayMult = -1;
+    this.lastTowerStamp = '';
+  }
+
+  syncTowerBar(dt: number, locks: readonly boolean[], _towerActive: boolean, reduced: boolean) {
+    const r = this.rect;
+    if (!r) return;
+    if (!reduced) this.shimmerT += dt;
+    this.lockCooldown = Math.max(0, this.lockCooldown - dt);
+    this.completeFlash = Math.max(0, this.completeFlash - dt * 1.4);
+    let anyFlash = false;
+    for (let i = 0; i < 5; i++) {
+      if (this.lockFlash[i] > 0) {
+        this.lockFlash[i] = Math.max(0, this.lockFlash[i] - dt * 2.5);
+        anyFlash = true;
+      }
+    }
+    this.chaserClock += dt;
+    // Calm, steady diode cycle across ALL 5 letters (including already locked ones!).
+    if (this.chaserClock >= 0.55) {
+      this.chaserClock %= 0.55;
+      this.chaserIdx = (this.chaserIdx + 1) % 5;
+    }
+    const barH = Math.max(24, Math.min(34, r.winH * 0.105));
+    const mask = locks.reduce((acc, on, i) => acc | (on ? 1 << i : 0), 0);
+    const cooling = this.lockCooldown > 0;
+    const animKey = (anyFlash || this.completeFlash > 0.02 ? Math.floor(this.shimmerT * 20) : 0) * 2 + (cooling ? 1 : 0);
+    const stamp = `${r.winW}:${barH}:${mask}:${this.chaserIdx}:${animKey}`;
+    if (stamp !== this.lastTowerStamp) {
+      this.lastTowerStamp = stamp;
+      this.towerPanel.draw(r.winW, barH, this.res, (c, w, h) =>
+        drawTowerBar(c, w, h, locks, this.chaserIdx, cooling, this.lockFlash, this.completeFlash, this.shimmerT));
+      this.towerPanel.place(r.cx, r.winBottom - barH * 0.5 - 2, r.winW, barH);
+    }
+  }
+
+  get activeChaserIdx() { return this.chaserIdx; }
+  get canLockTowerLetter() { return this.lockCooldown <= 0; }
+  setChaserIdxForTest(idx: number) { this.chaserIdx = ((idx % 5) + 5) % 5; this.chaserClock = 0; }
+  notifyTowerGate(slot: number, res: 'ignored' | 'locked' | 'complete', _locks: readonly boolean[]) {
+    if (res === 'locked') {
+      this.lockFlash[slot] = 1.0;
+      // Steady arcade pacing so a single jackpot earns ~1-2 letters instead of wiping the standing tower!
+      this.lockCooldown = 3.8;
+      this.lastTowerStamp = '';
+    } else if (res === 'complete') {
+      for (let i = 0; i < 5; i++) this.lockFlash[i] = 1.0;
+      this.completeFlash = 0.9;
+      this.lockCooldown = 8.5;
+      this.lastTowerStamp = '';
+    }
   }
 
   private buildPegs(r: SlotRect) {
@@ -711,7 +831,7 @@ export class JackpotCabinet {
 
   updateFlying(
     dt: number,
-    onLand: (wx: number, wz: number, tier: 'common' | 'silver' | 'gold', vxHint: number, isJackpot: boolean, value: number) => void,
+    onLand: (wx: number, wz: number, tier: 'common' | 'silver' | 'gold', vxHint: number, isJackpot: boolean, value: number, slot: number) => void,
     onPegHit?: (row: number) => void,
   ) {
     const r = this.rect;
@@ -812,11 +932,15 @@ export class JackpotCabinet {
       const f = this.flying[i];
       if (f.y >= r.winBottom + coinR * 0.65 || f.age > 3.5) {
         const u = Math.max(0, Math.min(1, (f.x - left) / r.winW));
+        const slot = Math.max(0, Math.min(4, Math.floor(u * 5)));
+        const localU = (u * 5) - slot;
+        // Coin must actually pass close to the small center LED diode (not just clip the wide outer edges!).
+        const diodeHit = Math.abs(localU - 0.5) <= 0.24 ? slot : -1;
         const wx = (u - 0.5) * 15.6;
         const wz = 1.65 + (Math.random() - 0.5) * 0.55;
         const vxHint = Math.max(-1.6, Math.min(1.6, f.vx * 0.004));
         if (f.isJackpot) this.jackpotOnBoard = Math.max(0, this.jackpotOnBoard - 1);
-        onLand(wx, wz, f.tier, vxHint, f.isJackpot, f.value);
+        onLand(wx, wz, f.tier, vxHint, f.isJackpot, f.value, diodeHit);
         this.flying[i] = this.flying[this.flying.length - 1];
         this.flying.pop();
       }
@@ -877,6 +1001,7 @@ export class JackpotCabinet {
     this.pegTex.dispose(); this.pegRingTex.dispose();
     this.trailGeo.dispose();
     this.cabinetPanel.dispose();
+    this.towerPanel.dispose();
     this.stakePanel.dispose();
     this.payPanel.dispose();
     this.reelMesh.geometry.dispose();
@@ -886,37 +1011,37 @@ export class JackpotCabinet {
 }
 
 export function jackpotMarquee(c: Pen, w: number, h: number, r: KoiRun, slots: JackpotSlots) {
-  c.fillStyle = slots.winFlash > 0.25 ? '#0b2922' : '#070b14';
-  c.strokeStyle = slots.winFlash > 0.25 ? '#4dffb5' : 'rgba(125,249,255,0.45)';
+  c.fillStyle = slots.winFlash > 0.25 ? '#1c2621' : '#121418';
+  c.strokeStyle = slots.winFlash > 0.25 ? '#84c4a4' : 'rgba(203,176,135,0.44)';
   c.lineWidth = 2;
   c.beginPath(); c.roundRect(2, 2, w - 4, h - 4, h * 0.22); c.fill(); c.stroke();
 
   const liveWpm = r.pace.average || r.pace.wpm;
   const stake = jackpotStake(liveWpm);
   if (r.warning > 0) {
-    letters(c, `−${r.lastCost || 0}`, w * 0.5, h * 0.52, h * 0.54, '#ff4d6d', 900);
+    letters(c, `−${r.lastCost || 0}`, w * 0.5, h * 0.52, h * 0.54, '#cf6d72', 900);
     return;
   }
   if (slots.busy && slots.result) {
     const win = slots.result !== 'NO MATCH';
     const rem = r.jackpot ? r.jackpot.showerQueue : 0;
     const text = win && rem > 0 ? `${slots.result} · ${rem.toLocaleString('en-US')}↓` : slots.result;
-    letters(c, text, w * 0.5, h * 0.52, h * (win ? 0.46 : 0.4), win ? '#4dffb5' : '#8f9db6', 900);
+    letters(c, text, w * 0.5, h * 0.52, h * (win ? 0.46 : 0.4), win ? '#8cd1b0' : '#969da8', 900);
     return;
   }
   if (slots.busy) {
-    letters(c, `×${slots.lastMult}`, w * 0.5, h * 0.52, h * 0.54, '#7df9ff', 900);
+    letters(c, `×${slots.lastMult}`, w * 0.5, h * 0.52, h * 0.54, '#9ec0d9', 900);
     return;
   }
   if (r.receipt) {
-    letters(c, r.receipt.text, w * 0.5, h * 0.52, Math.min(h * 0.36, w * 0.045), '#ffd478', 800);
+    letters(c, r.receipt.text, w * 0.5, h * 0.52, Math.min(h * 0.36, w * 0.045), '#e3b96e', 800);
     return;
   }
   const secs = (r.pace.progressMs / 1000).toFixed(1);
   const boost = r.pace.boost;
   const pouring = r.jackpot?.showerQueue ?? 0;
   const label = boost > 1.15 ? `⚡ ${boost.toFixed(1)}× · ${secs}s` : `${secs}s / 15s`;
-  letters(c, label, w * 0.28, h * 0.52, h * 0.39, boost > 1.15 ? '#4dffb5' : '#f8f8f2', 800);
-  letters(c, `×${stake.mult}`, w * 0.56, h * 0.52, h * 0.5, '#ffd478', 900);
-  letters(c, pouring > 0 ? `${pouring.toLocaleString('en-US')}↓` : `${r.pending}`, w * 0.80, h * 0.52, h * 0.4, pouring > 0 ? '#4dffb5' : '#7df9ff', 800);
+  letters(c, label, w * 0.28, h * 0.52, h * 0.39, boost > 1.15 ? '#8ad1ae' : '#f0ece4', 800);
+  letters(c, `×${stake.mult}`, w * 0.56, h * 0.52, h * 0.5, '#e3b96e', 900);
+  letters(c, pouring > 0 ? `${pouring.toLocaleString('en-US')}↓` : `${r.pending}`, w * 0.80, h * 0.52, h * 0.4, pouring > 0 ? '#8ad1ae' : '#9ec0d9', 800);
 }
