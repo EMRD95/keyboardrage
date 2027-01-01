@@ -111,7 +111,7 @@ export class PhysXPusherWorld {
   private shelfMaterial:any;
   private towerMaterial:any;
   private dies = new Map<string,{mesh:any;geometry:any}>();
-  private profile?: { facets:number; collisionFacets?:number; collisionBevel?:boolean; bevel:number; grip:number; slide:number; bed:number; iterations?:number; sleep?:number };
+  private profile?: { facets:number; collisionFacets?:number; collisionBevel?:boolean; bevel:number; grip:number; slide:number; bed:number; iterations?:number; sleep?:number; tray?:number; traySlide?:number };
 
   // Opt in before scene creation. Native cabinets keep their original ABI and solver.
   useMedals(profile: NonNullable<PhysXPusherWorld['profile']>) {
@@ -127,9 +127,9 @@ export class PhysXPusherWorld {
   private constructor(private readonly p: any, private readonly dynamicCCD: 'sweep' | 'speculative') {
     this.imports = {
       px_init: gravity => this.init(gravity),
-      px_box: (x,y,z,hx,hy,hz,mass,kinematic,slick) => {
+      px_box: (x,y,z,hx,hy,hz,mass,kinematic,grip) => {
         const g = new p.PxBoxGeometry(hx,hy,hz);
-        try { return this.body(g,x,y,z,mass,!!kinematic,undefined,slick?this.shelfMaterial:undefined); } finally { p.destroy(g); }
+        try { return this.body(g,x,y,z,mass,!!kinematic,undefined,grip?this.shelfMaterial:undefined); } finally { p.destroy(g); }
       },
       px_coin: (x,y,z,r,h,mass,kinematic) => this.coin(x,y,z,r,h,mass,!!kinematic),
       px_ring: (x,y,z,ringR,halfH,wallHalf,sides,mass) => this.ring(x,y,z,ringR,halfH,wallHalf,sides,mass),
@@ -215,9 +215,10 @@ export class PhysXPusherWorld {
     this.material = this.physics.createMaterial(f?.bed??.08,f?.bed??.08,.02);
     if(f){
       this.medalMaterial=this.physics.createMaterial(f.grip,f.slide,.025);
-      // Frictionless polished upper tray: coins resting on it stay put instead of riding back and forth with it.
-      this.shelfMaterial=this.physics.createMaterial(0,0,.01);
-      this.shelfMaterial.setFrictionCombineMode(p.PxCombineModeEnum.eMIN);
+      // High-grip slider tray (eMAX): a coin lying on the moving upper shelf rides with the plate
+      // instead of slipping behind its stroke, like the belt of a real pusher shelf.
+      this.shelfMaterial=this.physics.createMaterial(f.tray??.9,f.traySlide??.8,.012);
+      this.shelfMaterial.setFrictionCombineMode(p.PxCombineModeEnum.eMAX);
       // Low sliding friction lets the weighted hollow tower glide forward when pushed by coins.
       this.towerMaterial=this.physics.createMaterial(.07,.045,.015);
     }

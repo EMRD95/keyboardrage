@@ -20,15 +20,19 @@ export const JP_UPPER_Y = 1.28;      // ~20 coin thicknesses above lower deck = 
 export const JP_SHELF_LEN = 7.4;
 export const JP_UPPER_MIN_Z = 3.70;
 export const JP_UPPER_MAX_Z = 6.65;
-export const JP_UPPER_HZ = 0.44;
-// Smooth overdrive stroke during jackpot pours so ~200 real PhysX coins/s cascade NON-STOP
-// straight down from the top chute, across both decks, and off the front lip with zero pauses!
-const JP_DRIVE_MIN_Z = 2.95;
+// Steady reciprocating stroke: the shelf face cruises at JP_UPPER_SPEED both ways (never slows mid-stroke,
+// never stops, never speeds up during a jackpot) and turns around through a short cosine ease just long
+// enough that the coin piles stay glued to the tray instead of creeping forward at each reversal.
+export const JP_UPPER_SPEED = 2.6;   // units/s == 16.7 coin diameters/s, constant on every stroke
+export const JP_UPPER_TURN = 0.22;   // s of cosine ease at each end of stroke (peak accel Vπ/2T = 18.6 u/s²)
+// Idle half-stroke rate, also the widest per-step phase window for the once-per-cycle tower loader.
+export const JP_UPPER_HZ = 1 / (2 * ((JP_UPPER_MAX_Z - JP_UPPER_MIN_Z) / JP_UPPER_SPEED + JP_UPPER_TURN));
+// Overdrive reach during jackpot pours so the pusher face still drives the lower deck pile non-stop.
+const JP_DRIVE_MIN_Z = 2.0;
 const JP_DRIVE_MAX_Z = 7.05;
-const JP_DRIVE_HZ = 1.15;
 // Beveled 12-gon PhysX hulls + 8 TGS iterations + low polished-metal friction keep resting towers
 // dead-still (0/168 movement) while letting 1,500+ poured coins flow non-stop at ~100 coins/s!
-export const JP_MEDAL = { facets: 18, collisionFacets: 12, collisionBevel: true, bevel: 0.007, grip: 0.26, slide: 0.19, bed: 0.03, iterations: 8, sleep: 0.004 };
+export const JP_MEDAL = { facets: 18, collisionFacets: 12, collisionBevel: true, bevel: 0.007, grip: 0.26, slide: 0.19, bed: 0.03, iterations: 8, sleep: 0.004, tray: 0.9, traySlide: 0.8 };
 
 // Lower deck front funnel geometry: sleek wide central jade hopper flanked by narrow angled
 // outer red corner drains (and recessed side house troughs along the outer rails past z=7.4).
@@ -304,10 +308,32 @@ export class JackpotTable {
     return true;
   }
 
-  // Pure smooth cosine reciprocating stroke — matches the original upper-shelf feel with zero pause/jerk.
+  // Seconds for one half stroke at the current range: cruise distance at JP_UPPER_SPEED plus the two
+  // cosine ease halves at the ends of the stroke.
+  private shelfHalf(minZ = JP_UPPER_MIN_Z, maxZ = JP_UPPER_MAX_Z) {
+    return (maxZ - minZ) / JP_UPPER_SPEED + JP_UPPER_TURN;
+  }
+
+  // Constant-speed reciprocating stroke: cosine-eased launch, long constant-speed cruise at
+  // JP_UPPER_SPEED, cosine-eased turnaround (no dwell at the ends, no speed change between strokes
+  // and no acceleration spike during jackpots). Phase 0 = fully extended (front lip at maxZ),
+  // 0.5 = fully retracted (minZ).
   private shelfFace(phase: number, minZ = JP_UPPER_MIN_Z, maxZ = JP_UPPER_MAX_Z) {
-    const p = ((phase % 1) + 1) % 1;
-    return (minZ + maxZ) * 0.5 + (maxZ - minZ) * 0.5 * Math.cos(p * Math.PI * 2);
+    const half = this.shelfHalf(minZ, maxZ);
+    const turn = JP_UPPER_TURN;
+    const u = (((phase % 1) + 1) % 1) * 2 * half; // seconds into the current half stroke
+    // Distance parameter swept by the eased velocity profile after t seconds of the half stroke.
+    const swept = (t: number) => {
+      if (t <= 0) return 0;
+      if (t >= half) return half - turn;
+      if (t <= turn) return t / 2 - (turn / (2 * Math.PI)) * Math.sin((Math.PI * t) / turn);
+      if (t <= half - turn) return turn / 2 + (t - turn);
+      const w = t - (half - turn);
+      return turn / 2 + (half - 2 * turn) + w / 2 + (turn / (2 * Math.PI)) * Math.sin((Math.PI * w) / turn);
+    };
+    return u <= half
+      ? maxZ - JP_UPPER_SPEED * swept(u)
+      : minZ + JP_UPPER_SPEED * swept(u - half);
   }
 
   private placeShelf(face: number, snap = false) {
@@ -356,11 +382,12 @@ export class JackpotTable {
 
     // Moving upper sliding shelf (kinematic! flat bed ends at upperFace - 0.34, lower vertical push face at upperFace,
     // real 35-deg chamfered front lip connects them flush so pushed-out coins slide cleanly down instead of returning!).
+    // The 9th px_box argument gives the flat bed its own high-grip tray material so the upper coins ride with it.
     this.upperFace = this.shelfFace(this.phase);
     this.shelfId = p.px_box(
       0, JP_UPPER_Y / 2 + 0.01, this.upperFace - UPPER_LIP_TOP_LEN - JP_SHELF_LEN / 2,
       JP_HALF_W - 0.05, JP_UPPER_Y / 2 - 0.01, JP_SHELF_LEN / 2,
-      0, 1,
+      0, 1, 1,
     );
     this.pushFaceId = p.px_box(0, 0.52, this.upperFace - 0.18, JP_HALF_W - 0.05, 0.50, 0.18, 0, 1);
     this.lipBevelId = p.px_box(0, UPPER_LIP_YC, this.upperFace - UPPER_LIP_ZOFF, JP_HALF_W - 0.05, UPPER_LIP_HY, UPPER_LIP_HZ, 0, 1);
@@ -374,7 +401,7 @@ export class JackpotTable {
 
     // Restore exact saved coin poses + machine phase if valid; otherwise seed the calm fixed initial state!
     if (!initial || !this.restore(initial)) {
-      this.phase = 0;
+      this.phase = 0.5; // retracted: seedUpperDeck() lays the pile out relative to the retracted tray
       this.drive = 0;
       this.gateProgress = 0;
       this.won = 0;
@@ -1243,12 +1270,15 @@ export class JackpotTable {
   private step(run: KoiRun, syncPoses = true) {
     const p = this.px;
     const q = run.jackpot?.showerQueue ?? 0;
-    // Taper overdrive smoothly during the last ~180 coins so the upper deck stays nicely stocked!
+    // Overdrive only widens the stroke for the jackpot pour; the sweep rate is derived from the
+    // widened range so the shelf keeps exactly JP_UPPER_SPEED at every instant. The easing is kept
+    // gentle so the range change never shows up as a speed blip on the tray.
     const targetDrive = q > 0 && !this.holding ? Math.min(1, q / 180) : 0;
-    this.drive += (targetDrive - this.drive) * Math.min(1, DT * (q > 0 ? 1.8 : 0.9));
-    const hz = JP_UPPER_HZ + (JP_DRIVE_HZ - JP_UPPER_HZ) * this.drive;
+    this.drive += (targetDrive - this.drive) * Math.min(1, DT * (q > 0 ? 0.9 : 0.6));
     const minZ = JP_UPPER_MIN_Z + (JP_DRIVE_MIN_Z - JP_UPPER_MIN_Z) * this.drive;
     const maxZ = JP_UPPER_MAX_Z + (JP_DRIVE_MAX_Z - JP_UPPER_MAX_Z) * this.drive;
+    // One full stroking cycle spans the widened range at the same JP_UPPER_SPEED cruise.
+    const hz = 1 / (2 * this.shelfHalf(minZ, maxZ));
     if (!this.holding) {
       this.phase = (this.phase + DT * hz) % 1;
       this.loadTowers(run);

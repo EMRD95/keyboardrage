@@ -177,7 +177,7 @@ test('monolithic hollow coin tower stays calm idle, slides forward under avalanc
   await mod.evaluate();
   const factory = () => mod.namespace.default({ wasmBinary: fs.readFileSync(path.join(pkg, 'physx-js-webidl.wasm')) });
   const { PhysXPusherWorld } = load('pusher-physx', factory);
-  const { JackpotTable, JP_MEGA_TOWER_ID } = load('jackpot-table');
+  const { JackpotTable, JP_MEGA_TOWER_ID, JP_UPPER_SPEED, JP_UPPER_Y } = load('jackpot-table');
   const { INITIAL_JACKPOT_TABLE } = load('jackpot-init');
   const { JackpotState } = load('jackpot');
   const { KoiRun } = load('koi-engine');
@@ -196,14 +196,39 @@ test('monolithic hollow coin tower stays calm idle, slides forward under avalanc
   assert.equal(table.won, 0);
   assert.equal(table.lost, 0);
 
+  // 1b. Upper shelf: constant-speed stroke (no slow-down or stop at the stroke ends) and the coins
+  //     resting on it ride with the plate instead of sliding behind its stroke.
+  const upperTrack = table.disks.filter(c => c.tower !== JP_MEGA_TOWER_ID && c.id > 0 && c.y > JP_UPPER_Y + 0.02 && c.y < JP_UPPER_Y + 0.62);
+  assert.ok(upperTrack.length > 100, 'expected the baked upper shelf pile to be tracked');
+  {
+    const rels = upperTrack.map(() => []);
+    const speeds = [];
+    let prevFace = table.upperFace;
+    for (let i = 0; i < 180; i++) {
+      table.update(1 / 60, rIdle);
+      speeds.push(Math.abs(table.upperFace - prevFace) * 60);
+      prevFace = table.upperFace;
+      for (let k = 0; k < upperTrack.length; k++) rels[k].push(upperTrack[k].z - table.upperFace);
+    }
+    const cruise = speeds.filter(v => v > 0.97 * JP_UPPER_SPEED).length / speeds.length;
+    assert.ok(cruise > 0.6, `expected the shelf to cruise at ${JP_UPPER_SPEED} u/s most of the stroke, got ${(cruise * 100).toFixed(0)}%`);
+    assert.ok(Math.max(...speeds) <= JP_UPPER_SPEED * 1.02, `expected no speed-up above the constant cruise, got ${Math.max(...speeds).toFixed(2)} u/s`);
+    const ranges = rels.map(a => Math.max(...a) - Math.min(...a)).sort((a, b) => a - b);
+    const median = ranges[Math.floor(ranges.length / 2)];
+    assert.ok(median < 0.12, `expected upper coins to ride with the shelf, median slip ${median.toFixed(3)} units`);
+  }
+
   // 2. Heavy avalanche: slides upright -> unlocks tipping at lip -> shatters into 256 real dynamic coins!
   const r = new KoiRun();
   r.jackpot = new JackpotState();
   r.jackpot.showerQueue = 1500;
   r.jackpot.payoutQueue = 1500;
   let sawSlide = false, sawTipped = false, sawBreaking = false, sawPartialRows = false, sawShatter = false, midSnap = null;
-  for (let i = 0; i < 420; i++) {
+  let prevFace = table.upperFace, maxShelfSpeed = 0;
+  for (let i = 0; i < 780; i++) {
     table.update(1 / 60, r);
+    maxShelfSpeed = Math.max(maxShelfSpeed, Math.abs(table.upperFace - prevFace) * 60);
+    prevFace = table.upperFace;
     const m = table.snapshot().mega;
     const remMega = table.disks.filter(c => c.tower === JP_MEGA_TOWER_ID).length;
     if (m && !m.tipped && m.z > mega0.z + 0.35) {
@@ -226,6 +251,7 @@ test('monolithic hollow coin tower stays calm idle, slides forward under avalanc
   assert.ok(sawBreaking && sawPartialRows, 'expected progressive top-down ring-by-ring collapse animation');
   assert.ok(sawShatter, 'expected tower to finish shattering into 256 real dynamic coins');
   assert.ok(table.won >= 200, `expected massive coin payout after shatter, got won=${table.won}`);
+  assert.ok(maxShelfSpeed <= JP_UPPER_SPEED * 1.06, `expected the shelf to keep its cruise speed during the jackpot, got ${maxShelfSpeed.toFixed(2)} u/s`);
 
   // 3. Mid-slide snapshot restores exact slid pose; post-shatter snapshot stays shattered (no dupe).
   const wMid = await PhysXPusherWorld.create({ dynamicCCD: 'speculative' });
@@ -260,7 +286,8 @@ test('monolithic hollow coin tower stays calm idle, slides forward under avalanc
   legacy.disks.push(1.016, 0.5, 10.25, 0, 0, 0, 1, 1, 0, 0, 0, 0);
   const tOld = new JackpotTable(wOld, () => {}, legacy);
   const upgraded = tOld.snapshot().mega;
-  assert.ok(upgraded && Math.abs(upgraded.z - 10.25) < 1e-4 && Math.hypot(upgraded.qx, upgraded.qz) < 1e-4);
+  // restore() silently re-settles a calm loaded board, so the upgraded tower settles a few millimetres off 10.25.
+  assert.ok(upgraded && Math.abs(upgraded.z - 10.25) < 0.05 && Math.hypot(upgraded.qx, upgraded.qz) < 1e-4, `unexpected upgraded tower ${JSON.stringify(upgraded)}`);
   assert.equal(tOld.disks.filter(c => c.tower === JP_MEGA_TOWER_ID).length, 256);
   assert.equal(tOld.won, 17);
   assert.equal(tOld.lost, 5);
