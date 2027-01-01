@@ -10,6 +10,23 @@ function playPace(r, wpm, intervals, first = true) {
   }
 }
 
+test('TOWER notch requires the full coin to cross through the same narrow mouth', () => {
+  const { towerNotch, towerNotchSlot, towerNotchCrossing } = load('jackpot');
+  for (const [width, radius] of [[792, 11.6], [333, 7.5]]) {
+    const left = 24, slot = 2;
+    const { center, halfWidth } = towerNotch(slot, width, radius);
+    const margin = halfWidth - radius;
+    assert.ok(margin > 0 && margin < radius * .26, 'target must be just wider than a coin');
+    const x = left + center;
+    assert.equal(towerNotchSlot(x, left, width, radius), slot);
+    assert.equal(towerNotchSlot(x + margin + .01, left, width, radius), -1);
+    assert.equal(towerNotchSlot(x - margin * .9, left, width, radius), slot);
+    assert.equal(towerNotchCrossing(x - 1, 0, x + 1, 10, 5, left, width, radius), slot);
+    assert.equal(towerNotchCrossing(x, 10, x, 0, 5, left, width, radius), -1);
+    assert.equal(towerNotchCrossing(x, 0, x + radius * 2, 10, 5, left, width, radius), -1);
+  }
+});
+
 test('exhaustive 12x12x12 slot outcomes hit ~61% wins with frequent jackpots and single award', () => {
   const { JackpotSlots, JackpotState, JACKPOT_STRIPS, evaluateJackpotLine } = load('jackpot');
   const { KoiRun } = load('koi-engine');
@@ -182,6 +199,18 @@ test('monolithic hollow coin tower stays calm idle, slides forward under avalanc
   const { JackpotState } = load('jackpot');
   const { KoiRun } = load('koi-engine');
 
+  await t.test('two coins leaving the same Pegboard lane do not spawn interpenetrating', async () => {
+    const inletWorld = await PhysXPusherWorld.create({ dynamicCCD: 'speculative' });
+    try {
+      const inlet = new JackpotTable(inletWorld, () => {}, INITIAL_JACKPOT_TABLE);
+      assert.equal(inlet.spawnChuteCoin(0, 1.65, 1), true);
+      assert.equal(inlet.spawnChuteCoin(0, 1.65, 1), true);
+      const [a, b] = inlet.disks.slice(-2);
+      const separation = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+      assert.ok(separation >= 0.72, `same-lane handoff overlapped disks: centers ${separation.toFixed(3)} apart`);
+    } finally { inletWorld.dispose(); }
+  });
+
   // 1. Calm idle: zero movement, zero wobble, zero drops over 3s.
   const world = await PhysXPusherWorld.create({ dynamicCCD: 'speculative' });
   t.after(() => world.dispose());
@@ -225,11 +254,19 @@ test('monolithic hollow coin tower stays calm idle, slides forward under avalanc
   r.jackpot.payoutQueue = 1500;
   let sawSlide = false, sawTipped = false, sawBreaking = false, sawPartialRows = false, sawShatter = false, midSnap = null;
   let prevFace = table.upperFace, maxShelfSpeed = 0;
-  for (let i = 0; i < 780; i++) {
+  const crown = table.disks.filter(c => c.tower === JP_MEGA_TOWER_ID).at(-1);
+  const distanceToAxis = (c, m) => Math.hypot(c.x - m.x, c.y - m.y, c.z - m.z);
+  const crownRadius = distanceToAxis(crown, table.megaPose);
+  let maxCrownWobble = 0;
+  // 1500 coins at 120/s take 12.5 s to admit before their last deck transfer.
+  for (let i = 0; i < 18 * 60; i++) {
     table.update(1 / 60, r);
     maxShelfSpeed = Math.max(maxShelfSpeed, Math.abs(table.upperFace - prevFace) * 60);
     prevFace = table.upperFace;
     const m = table.snapshot().mega;
+    if (crown.tower === JP_MEGA_TOWER_ID) {
+      maxCrownWobble = Math.max(maxCrownWobble, Math.abs(distanceToAxis(crown, table.megaPose) - crownRadius));
+    }
     const remMega = table.disks.filter(c => c.tower === JP_MEGA_TOWER_ID).length;
     if (m && !m.tipped && m.z > mega0.z + 0.35) {
       sawSlide = true;
@@ -248,6 +285,7 @@ test('monolithic hollow coin tower stays calm idle, slides forward under avalanc
   }
   assert.ok(sawSlide, 'expected tower to slide forward while upright');
   assert.ok(sawTipped, 'expected tower to unlock tipping at front bumper');
+  assert.ok(maxCrownWobble < 1e-5, `tower rings moved independently before release by ${maxCrownWobble.toFixed(4)} units`);
   assert.ok(sawBreaking && sawPartialRows, 'expected progressive top-down ring-by-ring collapse animation');
   assert.ok(sawShatter, 'expected tower to finish shattering into 256 real dynamic coins');
   assert.ok(table.won >= 200, `expected massive coin payout after shatter, got won=${table.won}`);

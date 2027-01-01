@@ -87,7 +87,7 @@ export function rouletteRimGeometry(radius:number):number[][] {
   return result;
 }
 
-type Body = { actor: any; dynamic: boolean; kinematic: boolean };
+type Body = { actor: any; dynamic: boolean; kinematic: boolean; sleepingAtRead?: boolean };
 
 /** One independent PhysX module/scene per cabinet; the caller owns fixed stepping. */
 export class PhysXPusherWorld {
@@ -147,6 +147,7 @@ export class PhysXPusherWorld {
       },
       px_place: (id,x,y,z,qx,qy,qz,qw) => {
         const b=this.bodies.get(id);if(!b)return;
+        b.sleepingAtRead=false;
         const t=this.transform(x,y,z,qx,qy,qz,qw);
         try{b.actor.setGlobalPose(t);}finally{p.destroy(t);}
       },
@@ -394,6 +395,19 @@ export class PhysXPusherWorld {
     const av=b.actor.getAngularVelocity();
     out[base]=lx;out[base+1]=ly;out[base+2]=lz;
     out[base+3]=av.x;out[base+4]=av.y;out[base+5]=av.z;
+  }
+
+  // An actor's first sleeping sample still contains its final solver pose. Only skip subsequent
+  // sleeping reads; this avoids the seven WebIDL component reads for stationary stock.
+  readMovingPose(id: number, ptr: number): boolean {
+    const b = this.bodies.get(id);
+    if (!b) return false;
+    const sleeping = b.dynamic && !b.kinematic && b.actor.isSleeping();
+    const unchanged = sleeping && b.sleepingAtRead;
+    b.sleepingAtRead = sleeping;
+    if (unchanged) return false;
+    this.pose(id, ptr);
+    return true;
   }
 
   private pose(id:number,ptr:number):void {

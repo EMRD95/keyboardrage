@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { gradient, letters, light, type Frame, type Pen } from './koi-art.js';
 import { Panel } from './koi-panel.js';
-import { JACKPOT_STRIPS, JACKPOT_TIERS, jackpotStake, type JackpotSlots, type JackpotState } from './jackpot.js';
+import { JACKPOT_STRIPS, JACKPOT_TIERS, jackpotStake, towerNotch, towerNotchCrossing, type JackpotSlots, type JackpotState } from './jackpot.js';
 import { TRIAL, type KoiRun } from './koi-engine.js';
 import { slotSheet } from './koi-festival-art.js';
 import { krFlyingCoinCanvas } from './jackpot-art.js';
@@ -183,7 +183,17 @@ void main() {
 }
 `;
 
+// Shared smoked-glass transmission. The reels dim RGB; translucent coin decals let
+// the existing backglass show through by applying the same transmission to alpha.
+const REEL_GLASS = `
+float reelGlass(float x, float match, float flash) {
+  float scrim = (1.0 - smoothstep(0.05, 0.45, abs(x - 0.5))) * (1.0 - flash * match * 0.55);
+  return 1.0 - 0.26 * scrim;
+}
+`;
+
 const REEL_FRAG = `
+${REEL_GLASS}
 uniform sampler2D uSheet;
 uniform float uStrips[36];
 uniform vec3 uPos;
@@ -293,8 +303,7 @@ void main() {
   colOut = mix(colOut, frameCol, lineH * (lineColorMix > 0.5 ? 0.90 : 0.48));
 
   // Soft dark reading veil in center-horizontal band so white/teal/gold words pop clearly.
-  float scrim = smoothstep(0.45, 0.05, abs(vUv.x - 0.5)) * (1.0 - uFlash * matched * 0.55);
-  colOut *= 1.0 - 0.26 * scrim;
+  colOut *= reelGlass(vUv.x, matched, uFlash);
 
   gl_FragColor = vec4(colOut, 1.0);
 }
@@ -380,6 +389,9 @@ type FlyingCoin = {
   value: number;
   isJackpot: boolean;
   px: number; py: number;
+  outlet?: { x: number; z: number; vx: number; slot: number };
+  notch?: number;
+  notchHit?: number;
 };
 
 const MAX_PEGS = 64;
@@ -446,67 +458,54 @@ function makeFlyingCoinTex(tier: 'common' | 'silver' | 'gold') {
 }
 
 const TOWER_LETTERS = ['T', 'O', 'W', 'E', 'R'];
+const NOTCH_BOTTOM_INSET = 2;
+const notchDepth = (radius: number) => 2 * radius + 8;
 
 function drawTowerBar(
   c: Pen, w: number, h: number,
-  locks: readonly boolean[], chaserIdx: number, towerActive: boolean,
-  lockFlash: readonly number[], completeFlash: number, _shimmerT: number,
+  locks: readonly boolean[], chaserIdx: number, cooling: boolean,
+  lockFlash: readonly number[], completeFlash: number, coinR: number,
 ) {
   c.clearRect(0, 0, w, h);
-  const gap = Math.max(4, w * 0.008);
-  const cellW = (w - gap * 6) / 5;
   for (let i = 0; i < 5; i++) {
-    const x = gap + i * (cellW + gap);
+    const { center: x, halfWidth } = towerNotch(i, w, coinR);
     const locked = locks[i];
     const lit = i === chaserIdx;
     const fl = lockFlash[i];
 
-    // Quiet smoked-glass slot (identical for locked & unlocked -> zero distracting boxes!).
-    c.fillStyle = 'rgba(11, 13, 16, 0.42)';
+    // Two open rails below each letter. No fill or joining bar behind falling words.
+    const y = h - notchDepth(coinR);
+    const ready = lit && !cooling && !locked;
     c.beginPath();
-    c.roundRect(x, 2, cellW, h - 4, 5);
-    c.fill();
-
-    // Uniform hairline brushed-metal bezel.
-    c.strokeStyle = completeFlash > 0.05
-      ? `rgba(224, 210, 184, ${0.18 + completeFlash * 0.26})`
-      : 'rgba(176, 172, 164, 0.14)';
-    c.lineWidth = 1;
-    c.beginPath();
-    c.roundRect(x, 2, cellW, h - 4, 5);
+    c.moveTo(x - halfWidth, y);
+    c.lineTo(x - halfWidth, h);
+    c.moveTo(x + halfWidth, y);
+    c.lineTo(x + halfWidth, h);
+    c.strokeStyle = '#080b12e8';
+    c.lineWidth = 3.4;
+    c.stroke();
+    c.strokeStyle = locked ? '#92ecc3' : ready ? '#ffe4aa' : '#8c959e';
+    c.lineWidth = locked || ready ? 1.9 : 1.1;
     c.stroke();
 
-    // Validated letter stays calmly lit in sage; shifts subtly to warm copper-ivory when the diode passes over it!
-    const fg = locked
-      ? (lit
-          ? (towerActive ? 'rgba(214, 198, 164, 0.78)' : '#e8d7b4')
-          : `rgba(166, 206, 184, ${0.84 + fl * 0.16})`)
-      : completeFlash > 0.12
-        ? '#e8dfc9'
-        : lit
-          ? (towerActive ? 'rgba(196, 190, 178, 0.46)' : 'rgba(224, 216, 200, 0.64)')
-          : 'rgba(175, 172, 166, 0.32)';
-    letters(c, TOWER_LETTERS[i], x + cellW * 0.5, h * 0.44, Math.min(h * 0.52, cellW * 0.28), fg, 800, 2);
-
-    // Small realistic physical LED diode along the very bottom edge (cycles across ALL 5 letters!).
-    const dx = x + cellW * 0.5;
-    const dy = h - 5.5;
-    const dr = Math.max(2.1, Math.min(2.9, h * 0.092));
-    if (lit && !towerActive) {
-      // Distinct warm copper-rose-gold interaction when passing over a locked letter vs soft ivory on unlocked.
-      const glow = locked ? 'rgba(214, 164, 118, 0.42)' : 'rgba(222, 192, 134, 0.34)';
-      light(c, dx, dy, dr * 3.2, glow, 'rgba(0,0,0,0)');
-      c.fillStyle = locked ? '#e8b684' : '#e6cfa0';
-    } else if (lit && towerActive) {
-      c.fillStyle = locked ? 'rgba(194, 152, 112, 0.52)' : 'rgba(176, 156, 120, 0.42)';
-    } else if (locked) {
-      c.fillStyle = 'rgba(128, 178, 152, 0.58)';
-    } else {
-      c.fillStyle = 'rgba(110, 108, 104, 0.24)';
+    // A settled green letter + check stay visible after the active target advances.
+    const fg = locked ? '#a6f5ce' : completeFlash > .12 || ready ? '#ffe4aa' : '#c1c6cb';
+    c.save();
+    c.shadowColor = '#040609';
+    c.shadowBlur = 3;
+    letters(c, TOWER_LETTERS[i], x, (y + h) * .5, Math.min(14, coinR * 1.36), fg, 900);
+    if (locked) {
+      c.lineWidth = 1.5 + fl * .35;
+      c.strokeStyle = fg;
+      c.beginPath();
+      const markX = x + halfWidth + 4;
+      const markY = h - 5;
+      c.moveTo(markX, markY - 1);
+      c.lineTo(markX + 3, markY + 2);
+      c.lineTo(markX + 8, markY - 4);
+      c.stroke();
     }
-    c.beginPath();
-    c.arc(dx, dy, dr, 0, Math.PI * 2);
-    c.fill();
+    c.restore();
   }
 }
 
@@ -558,6 +557,7 @@ export class JackpotCabinet {
     uReduced: { value: number };
   };
   private rect?: SlotRect;
+  private glassSpan = { value: new THREE.Vector2(0, 1) };
   private lastStakeStamp = '';
   private lastPayMult = -1;
   private res = 1;
@@ -572,7 +572,7 @@ export class JackpotCabinet {
     this.coinTex = makeFlyingCoinTex('common');
 
     this.cabinetPanel = new Panel(group, -86, 'jackpot-cabinet');
-    this.towerPanel = new Panel(group, -83.5, 'tower-gates');
+    this.towerPanel = new Panel(group, -82.6, 'tower-gates');
     this.stakePanel = new Panel(group, -84, 'jackpot-stake');
     this.payPanel = new Panel(group, -84, 'jackpot-pay');
 
@@ -631,6 +631,22 @@ export class JackpotCabinet {
       uAspect: { value: 2 },
       uReduced: { value: 0 },
     };
+    for (const mat of [coinMat, coinTrailMat]) {
+      mat.onBeforeCompile = shader => {
+        shader.uniforms.uGlassSpan = this.glassSpan;
+        shader.uniforms.uMatch = this.uniforms.uMatch;
+        shader.uniforms.uFlash = this.uniforms.uFlash;
+        shader.vertexShader = `uniform vec2 uGlassSpan; varying float vGlassX;
+${shader.vertexShader}`
+          .replace('#include <project_vertex>', `#include <project_vertex>
+            vGlassX = ((instanceMatrix * vec4(transformed, 1.0)).x - uGlassSpan.x) * uGlassSpan.y;`);
+        shader.fragmentShader = `uniform vec3 uMatch; uniform float uFlash; varying float vGlassX;
+          ${REEL_GLASS}
+${shader.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
+            float glassMatch = vGlassX < 1.0 / 3.0 ? uMatch.x : (vGlassX < 2.0 / 3.0 ? uMatch.y : uMatch.z);
+            diffuseColor.a *= reelGlass(vGlassX, glassMatch, uFlash);`);
+      };
+    }
     // transparent: true keeps the reels in the same Three.js render queue as Panel
     // so renderOrder=-85 strictly draws in front of jackpot-cabinet (-86) and behind words (10).
     const mat = new THREE.ShaderMaterial({
@@ -656,6 +672,7 @@ export class JackpotCabinet {
     this.reelMesh.position.set(r.cx, -(r.winTop + r.winH * 0.5), 0);
     this.reelMesh.scale.set(r.winW, r.winH, 1);
     this.uniforms.uAspect.value = r.winW / r.winH;
+    this.glassSpan.value.set(r.cx - r.winW * .5, 1 / r.winW);
     this.buildPegs(r);
     this.lastStakeStamp = '';
     this.lastPayMult = -1;
@@ -681,7 +698,7 @@ export class JackpotCabinet {
       this.chaserClock %= 0.55;
       this.chaserIdx = (this.chaserIdx + 1) % 5;
     }
-    const barH = Math.max(24, Math.min(34, r.winH * 0.105));
+    const barH = notchDepth(this.coinR) + 2;
     const mask = locks.reduce((acc, on, i) => acc | (on ? 1 << i : 0), 0);
     const cooling = this.lockCooldown > 0;
     const animKey = (anyFlash || this.completeFlash > 0.02 ? Math.floor(this.shimmerT * 20) : 0) * 2 + (cooling ? 1 : 0);
@@ -689,8 +706,8 @@ export class JackpotCabinet {
     if (stamp !== this.lastTowerStamp) {
       this.lastTowerStamp = stamp;
       this.towerPanel.draw(r.winW, barH, this.res, (c, w, h) =>
-        drawTowerBar(c, w, h, locks, this.chaserIdx, cooling, this.lockFlash, this.completeFlash, this.shimmerT));
-      this.towerPanel.place(r.cx, r.winBottom - barH * 0.5 - 2, r.winW, barH);
+        drawTowerBar(c, w, h, locks, this.chaserIdx, cooling, this.lockFlash, this.completeFlash, this.coinR));
+      this.towerPanel.place(r.cx, r.winBottom - barH * 0.5 - NOTCH_BOTTOM_INSET, r.winW, barH);
     }
   }
 
@@ -725,6 +742,14 @@ export class JackpotCabinet {
       const odd = row % 2 === 1;
       const count = odd ? cols - 1 : cols;
       const y = r.winTop + r.winH * rowFracs[row];
+      if (row === rows - 1) {
+        // Put the final row between the five pipe axes, not in their entrances.
+        for (let i = 0; i <= 5; i++) {
+          const fraction = Math.max(.035, Math.min(.965, i / 5));
+          this.pegs.push({ x: left + r.winW * fraction, y, row, flash: 0 });
+        }
+        continue;
+      }
       for (let i = 0; i < count; i++) {
         const x = left + r.winW * marginX + (i + (odd ? 0.5 : 0)) * pitchX;
         this.pegs.push({ x, y, row, flash: 0 });
@@ -831,7 +856,7 @@ export class JackpotCabinet {
 
   updateFlying(
     dt: number,
-    onLand: (wx: number, wz: number, tier: 'common' | 'silver' | 'gold', vxHint: number, isJackpot: boolean, value: number, slot: number) => void,
+    onLand: (wx: number, wz: number, tier: 'common' | 'silver' | 'gold', vxHint: number, isJackpot: boolean, value: number, slot: number) => boolean,
     onPegHit?: (row: number) => void,
   ) {
     const r = this.rect;
@@ -842,6 +867,8 @@ export class JackpotCabinet {
     const pegR = this.pegR;
     const sumR = coinR + pegR;
     const sumR2 = sumR * sumR;
+    const notchBottom = r.winBottom - NOTCH_BOTTOM_INSET;
+    const notchTop = notchBottom - notchDepth(coinR);
     const gravity = r.winH * 3.1;
     const fixedDt = 1 / 120;
     this.stepAccum = Math.min(fixedDt * 8, this.stepAccum + Math.min(0.05, dt));
@@ -852,6 +879,7 @@ export class JackpotCabinet {
       const n = this.flying.length;
       for (let i = 0; i < n; i++) {
         const c = this.flying[i];
+        if (c.outlet) continue;
         c.px = c.x; c.py = c.y;
         c.age += fixedDt;
         c.vy += gravity * fixedDt;
@@ -905,6 +933,7 @@ export class JackpotCabinet {
             const b = this.flying[j];
             const dx = b.x - a.x;
             if (dx >= diam) break;
+            if (a.outlet || b.outlet) continue;
             const dy = b.y - a.y;
             const d2 = dx * dx + dy * dy;
             if (d2 >= diam2 || d2 < 1e-6) continue;
@@ -922,6 +951,27 @@ export class JackpotCabinet {
           }
         }
       }
+      for (const c of this.flying) {
+        if (c.outlet || c.py >= notchBottom) continue;
+        if (c.y < notchTop) {
+          c.notch = -1;
+          continue;
+        }
+        if (c.py < notchTop) {
+          c.notch = towerNotchCrossing(c.px, c.py, c.x, c.y, notchTop, left, r.winW, coinR);
+          c.notchHit = -1;
+        }
+        const slot = c.notch ?? -1;
+        if (slot < 0) continue;
+        // Only a disc that fit at the mouth starts between the rails. Resolve lateral
+        // contact against the same walls drawn on the glass; never pull in a near miss.
+        const { center, halfWidth } = towerNotch(slot, r.winW, coinR);
+        const min = left + center - halfWidth + coinR;
+        const max = left + center + halfWidth - coinR;
+        if (c.x < min) { c.x = min; c.vx = Math.abs(c.vx) * .46; }
+        else if (c.x > max) { c.x = max; c.vx = -Math.abs(c.vx) * .46; }
+        if (c.y >= notchBottom && c.vy > 0) c.notchHit = slot === this.chaserIdx ? slot : -1;
+      }
     }
 
     if (hitPeg >= 0) onPegHit?.(hitPeg);
@@ -930,17 +980,20 @@ export class JackpotCabinet {
     // Hand off exiting coins into real 3D PhysX on deck 1, then upload instanced transforms!
     for (let i = this.flying.length - 1; i >= 0; i--) {
       const f = this.flying[i];
-      if (f.y >= r.winBottom + coinR * 0.65 || f.age > 3.5) {
+      if (!f.outlet && (f.y >= r.winBottom + coinR * 0.65 || f.age > 3.5)) {
         const u = Math.max(0, Math.min(1, (f.x - left) / r.winW));
-        const slot = Math.max(0, Math.min(4, Math.floor(u * 5)));
-        const localU = (u * 5) - slot;
-        // Coin must actually pass close to the small center LED diode (not just clip the wide outer edges!).
-        const diodeHit = Math.abs(localU - 0.5) <= 0.24 ? slot : -1;
-        const wx = (u - 0.5) * 15.6;
-        const wz = 1.65 + (Math.random() - 0.5) * 0.55;
-        const vxHint = Math.max(-1.6, Math.min(1.6, f.vx * 0.004));
-        if (f.isJackpot) this.jackpotOnBoard = Math.max(0, this.jackpotOnBoard - 1);
-        onLand(wx, wz, f.tier, vxHint, f.isJackpot, f.value, diodeHit);
+        f.outlet = {
+          x: (u - 0.5) * 15.6, z: 1.65 + (Math.random() - 0.5) * 0.55,
+          vx: Math.max(-1.6, Math.min(1.6, f.vx * 0.004)),
+          slot: f.notchHit ?? -1,
+        };
+        f.px = f.x;
+        f.py = f.y = r.winBottom + coinR * 0.65;
+      }
+      if (f.outlet) {
+        const { x, z, vx, slot } = f.outlet;
+        if (!onLand(x, z, f.tier, vx, f.isJackpot, f.value, slot)) continue;
+        if (f.isJackpot) this.jackpotOnBoard--;
         this.flying[i] = this.flying[this.flying.length - 1];
         this.flying.pop();
       }

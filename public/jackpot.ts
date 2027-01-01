@@ -1,6 +1,24 @@
 import type { KoiRun } from './koi-engine.js';
 import type { JackpotTableSnapshot } from './jackpot-table.js';
 
+export function towerNotch(slot: number, width: number, radius: number) {
+  return { center: (slot + 0.5) * width / 5, halfWidth: radius * 1.22 };
+}
+
+export function towerNotchSlot(x: number, left: number, width: number, radius: number) {
+  const local = x - left;
+  const slot = Math.floor(local / width * 5);
+  if (slot < 0 || slot >= 5) return -1;
+  const { center, halfWidth } = towerNotch(slot, width, radius);
+  return Math.abs(center - local) + radius <= halfWidth ? slot : -1;
+}
+
+export function towerNotchCrossing(x0: number, y0: number, x1: number, y1: number, y: number,
+  left: number, width: number, radius: number) {
+  if (y0 >= y || y1 < y) return -1;
+  return towerNotchSlot(x0 + (x1 - x0) * (y - y0) / (y1 - y0), left, width, radius);
+}
+
 // Symbol IDs match slotSheet() in koi-festival-art.ts:
 // 0=Seven, 1=Clover, 2=Cherry, 3=BAR, 4=Bell, 5=Diamond
 // Generous arcade 12-stop strips: identical counts {0:3, 1:1, 2:5, 3:1, 4:1, 5:1}

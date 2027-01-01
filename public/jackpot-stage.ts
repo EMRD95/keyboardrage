@@ -295,7 +295,7 @@ function buildCoinAtlas(kind: 'brass' | 'jade' | 'ruby' | 'koi') {
 // + raised outer collar rim + crisp 45° chamfer bevels + dedicated radial milled side band!
 // (PhysX keeps 12-facet convex hulls -> 0 ms physics cost!)
 function buildCoinGeometry() {
-  const N = 32;
+  const N = 24;
   const h = JP_THICK * 0.5;
   const b = JP_MEDAL.bevel;
   const r = JP_RADIUS;
@@ -498,7 +498,6 @@ export class JackpotStage {
   private sparks: Spark[] = [];
   private hatchRing: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private baseCam = new THREE.Vector3(0, 17, 30);
-  private shake = 0;
   private dummy = new THREE.Object3D();
   private tmpColor = new THREE.Color();
   private tmpQuat = new THREE.Quaternion();
@@ -782,6 +781,7 @@ export class JackpotStage {
           });
       const mesh = new THREE.InstancedMesh(this.coinGeo, mat, MAX_PER_BUCKET);
       mesh.count = 0;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
@@ -917,26 +917,11 @@ export class JackpotStage {
       if (ev.kind === 'tower') {
         this.emitSpark(ev.x, ev.y, ev.z, '#f7f1e3', 10, 3.2, 4.4);
         this.emitSpark(ev.x, ev.y, ev.z, '#e0b972', 6, 3.8, 3.6);
-        this.shake = Math.min(0.28, this.shake + 0.12);
       } else if (ev.kind === 'towerCrack') {
         this.emitSpark(ev.x, ev.y, ev.z, '#e8d2a6', 5, 2.2, 2.4);
-        this.shake = Math.min(0.18, this.shake + 0.035);
       } else if (ev.kind === 'chute') { if (Math.random() < 0.45) this.emitSpark(ev.x, ev.y, ev.z, ev.value >= 25 ? '#fff2d6' : '#c9d6e4', 1, 1.4, 2.0); }
       else if (ev.kind === 'win') this.emitSpark(ev.x, 0.2, ev.z, ev.value >= 25 ? '#f5e2ba' : '#8fd0b0', ev.value >= 25 ? 4 : 1, 1.6, 3.2);
       else if (ev.kind === 'drop' && Math.random() < 0.30) this.emitSpark(ev.x, ev.y, ev.z, '#dfe8f0', 1, 1.0, 1.8);
-    }
-
-    // Subtle damped arcade camera thump while the hollow centerpiece tower collapses!
-    if (this.shake > 0.002 && !reduced) {
-      this.shake = Math.max(0, this.shake - dt * 1.4);
-      const s = this.shake;
-      this.camera.position.set(
-        this.baseCam.x + Math.sin(this.time * 73) * s,
-        this.baseCam.y + Math.cos(this.time * 61) * s * 0.65,
-        this.baseCam.z,
-      );
-    } else if (this.camera.position.distanceToSquared(this.baseCam) > 1e-6) {
-      this.camera.position.copy(this.baseCam);
     }
 
     // Glowing floor hatch opens cleanly underneath the rising centerpiece coin tower!

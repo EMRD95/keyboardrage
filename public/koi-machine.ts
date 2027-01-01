@@ -82,9 +82,7 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
   }
   const jackpotCab=jackpot?new JackpotCabinet(group):undefined;
     if(jackpotTable && jackpotCab && jackpotStage){
-      jackpotTable.onWordMint=(m)=>{
-        jackpotCab.launchWordCoin(m.x*frame.w,m.y*frame.h,m.tier);
-      };
+      jackpotTable.onWordMint=(m)=>jackpotCab.launchWordCoin(m.x*frame.w,m.y*frame.h,m.tier);
       jackpotTable.onJackpotDrop=(normX,val)=>jackpotCab.dropJackpotCoin(normX,val);
       jackpotTable.boardJackpotCount=()=>jackpotCab.jackpotFlyingCount;
     }
@@ -225,15 +223,16 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
         jackpotCab.updateFlying(
           dt,
           (wx,wz,tier,vx,isJackpot,value,slot)=>{
-            if(slot===jackpotCab.activeChaserIdx && jackpotCab.canLockTowerLetter){
+            const admitted=isJackpot?jackpotTable.spawnChuteCoin(wx,wz,value,vx):jackpotTable.spawnWordCoin(wx,wz,tier,vx);
+            if(!admitted)return false;
+            if(slot>=0 && jackpotCab.canLockTowerLetter){
               const res=jackpotTable.lockTowerLetter(slot);
               if(res!=='ignored'){
                 jackpotCab.notifyTowerGate(slot,res,jackpotTable.towerLocks);
                 effects.towerLetter(slot,res==='complete');
               }
             }
-            if(isJackpot)jackpotTable.spawnChuteCoin(wx,wz,value,vx);
-            else jackpotTable.spawnWordCoin(wx,wz,tier,vx);
+            return true;
           },
           row=>{effects.pegHit(row);},
         );
