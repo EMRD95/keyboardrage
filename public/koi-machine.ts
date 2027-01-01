@@ -81,12 +81,13 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
     document.addEventListener('visibilitychange',onVisibility);
   }
   const jackpotCab=jackpot?new JackpotCabinet(group):undefined;
-  if(jackpotTable && jackpotCab && jackpotStage){
-    jackpotTable.onWordMint=(m,target)=>{
-      const p=jackpotStage.projectPoint(target.x,target.y,target.z,frame.w,frame.h);
-      jackpotCab.launchWordCoin(m.x*frame.w,m.y*frame.h,p.x,p.y,target.x,target.z,m.tier);
-    };
-  }
+    if(jackpotTable && jackpotCab && jackpotStage){
+      jackpotTable.onWordMint=(m)=>{
+        jackpotCab.launchWordCoin(m.x*frame.w,m.y*frame.h,m.tier);
+      };
+      jackpotTable.onJackpotDrop=(normX,val)=>jackpotCab.dropJackpotCoin(normX,val);
+      jackpotTable.boardJackpotCount=()=>jackpotCab.jackpotFlyingCount;
+    }
   const jackpotBook=jackpot && jackpotCab?createJackpotGallery(jackpotCab.sheet,jackpot,r):undefined;
   const wings=jackpot?undefined:new Wings(group,festival?slotSheet():undefined);
   const controls=(festival||jackpot)?document.createElement('div'):undefined;
@@ -219,7 +220,14 @@ export async function createKoiMachine(ctx:ThreeThemeContext,art:Art):Promise<Th
     fuse.place(f.x*w,f.y*h+ph*.43,left<1 ? pw*.78*left : 0,Math.max(2,ph*.055));
     if(metal && table)metal.update(table,motion.matches);
     if(jackpotStage && jackpotTable && wheel instanceof JackpotSlots){
-      jackpotCab?.updateFlying(dt,(wx,wz,tier)=>{jackpotTable.spawnWordCoin(wx,wz,tier);});
+      jackpotCab?.updateFlying(
+        dt,
+        (wx,wz,tier,vx,isJackpot,value)=>{
+          if(isJackpot)jackpotTable.spawnChuteCoin(wx,wz,value,vx);
+          else jackpotTable.spawnWordCoin(wx,wz,tier,vx);
+        },
+        row=>{effects.pegHit(row);},
+      );
       jackpotStage.sync(dt,jackpotTable,wheel,motion.matches,ev=>effects.coinEvent(ev));
     }
   }

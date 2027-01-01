@@ -108,6 +108,7 @@ export class PhysXPusherWorld {
   private material: any;
   private disposed = false;
   private medalMaterial:any;
+  private towerMaterial:any;
   private dies = new Map<string,{mesh:any;geometry:any}>();
   private profile?: { facets:number; collisionFacets?:number; collisionBevel?:boolean; bevel:number; grip:number; slide:number; bed:number; iterations?:number; sleep?:number };
 
@@ -130,6 +131,8 @@ export class PhysXPusherWorld {
         try { return this.body(g,x,y,z,mass,!!kinematic); } finally { p.destroy(g); }
       },
       px_coin: (x,y,z,r,h,mass,kinematic) => this.coin(x,y,z,r,h,mass,!!kinematic),
+      px_ring: (x,y,z,ringR,halfH,wallHalf,sides,mass) => this.ring(x,y,z,ringR,halfH,wallHalf,sides,mass),
+      px_vel: (id,ptr) => this.vel(id,ptr),
       px_sphere: (x,y,z,r,mass) => {
         if(![x,y,z,r,mass].every(Number.isFinite) || r<=0 || mass<=0)return 0;
         const g=new p.PxSphereGeometry(r);
@@ -209,7 +212,11 @@ export class PhysXPusherWorld {
     this.scene = this.physics.createScene(desc);
     const f=this.profile;
     this.material = this.physics.createMaterial(f?.bed??.08,f?.bed??.08,.02);
-    if(f)this.medalMaterial=this.physics.createMaterial(f.grip,f.slide,.025);
+    if(f){
+      this.medalMaterial=this.physics.createMaterial(f.grip,f.slide,.025);
+      // Low sliding friction lets the weighted hollow tower glide forward when pushed by coins.
+      this.towerMaterial=this.physics.createMaterial(.07,.045,.015);
+    }
     p.destroy(v); p.destroy(desc); p.destroy(scale);
     return this.scene.ptr ? 1 : 0;
   }
@@ -325,6 +332,63 @@ export class PhysXPusherWorld {
       this.scene.addActor(actor);
       const id=this.nextBody++;this.bodies.set(id,{actor,dynamic:true,kinematic:false});success=true;return id;
     }finally{if(!success)actor.release();}
+  }
+
+  private ring(x:number,y:number,z:number,ringR:number,halfH:number,wallHalf:number,sides:number,mass:number):number {
+    if(!this.scene || this.disposed || ![x,y,z,ringR,halfH,wallHalf,mass].every(Number.isFinite) ||
+      !Number.isInteger(sides) || sides<3 || sides>16 || ringR<=wallHalf || halfH<=0 || wallHalf<=0 || mass<=0)return 0;
+    const p=this.p,t=this.transform(x,y,z),actor=this.physics.createRigidDynamic(t);
+    p.destroy(t);
+    if(!actor?.ptr)return 0;
+    const mat=this.towerMaterial??this.medalMaterial??this.material;
+    const hx=ringR*Math.sin(Math.PI/sides);
+    let ok=false;
+    try{
+      for(let i=0;i<sides;i++){
+        const a=(i*2*Math.PI)/sides;
+        const g=new p.PxBoxGeometry(hx,halfH,wallHalf);
+        const flags=new p.PxShapeFlags(p.PxShapeFlagEnum.eSIMULATION_SHAPE|p.PxShapeFlagEnum.eSCENE_QUERY_SHAPE);
+        const local=this.transform(Math.sin(a)*ringR,0,Math.cos(a)*ringR,0,Math.sin(a*0.5),0,Math.cos(a*0.5));
+        let shape:any;
+        try{
+          shape=this.physics.createShape(g,mat,true,flags);
+          if(!shape?.ptr)return 0;
+          shape.setLocalPose(local);
+          const filter=new p.PxFilterData(1,1,p.PxPairFlagEnum.eDETECT_CCD_CONTACT,0);
+          try{shape.setSimulationFilterData(filter);}finally{p.destroy(filter);}
+          shape.setContactOffset(this.profile?.facets?.008:.002);shape.setRestOffset(0);
+          if(!actor.attachShape(shape))return 0;
+        }finally{
+          if(shape?.ptr)shape.release();
+          p.destroy(local);p.destroy(flags);p.destroy(g);
+        }
+      }
+      if(!p.PxRigidBodyExt.prototype.setMassAndUpdateInertia(actor,mass))return 0;
+      // Weighted arcade base: lower center of mass so coin pushes slide the tower before tipping at the lip.
+      const cm=this.transform(0,-halfH*0.72,0);
+      try{actor.setCMassLocalPose(cm);}finally{p.destroy(cm);}
+      actor.setSolverIterationCounts(12,4);
+      actor.setSleepThreshold(.002);
+      actor.setLinearDamping(.12);actor.setAngularDamping(.35);
+      actor.setMaxDepenetrationVelocity(2.5);
+      actor.setRigidBodyFlag(this.dynamicCCD==='speculative'?p.PxRigidBodyFlagEnum.eENABLE_SPECULATIVE_CCD:p.PxRigidBodyFlagEnum.eENABLE_CCD,true);
+      this.scene.addActor(actor);
+      const id=this.nextBody++;this.bodies.set(id,{actor,dynamic:true,kinematic:false});ok=true;return id;
+    }finally{if(!ok)actor.release();}
+  }
+
+  private vel(id:number,ptr:number):void {
+    const b=this.bodies.get(id);if(!b?.dynamic || !this.memory)return;
+    if(ptr<0 || ptr%4 || ptr+24>this.memory.buffer.byteLength)throw new RangeError('px_vel needs six aligned floats');
+    if(!this.poseView || this.poseBuffer!==this.memory.buffer){
+      this.poseBuffer=this.memory.buffer;
+      this.poseView=new Float32Array(this.memory.buffer);
+    }
+    const base=ptr>>2,out=this.poseView;
+    const lv=b.actor.getLinearVelocity(),lx=lv.x,ly=lv.y,lz=lv.z;
+    const av=b.actor.getAngularVelocity();
+    out[base]=lx;out[base+1]=ly;out[base+2]=lz;
+    out[base+3]=av.x;out[base+4]=av.y;out[base+5]=av.z;
   }
 
   private pose(id:number,ptr:number):void {
@@ -447,6 +511,7 @@ export class PhysXPusherWorld {
     this.scene?.release();this.scene=undefined;
     for(const d of this.dies.values()){this.p.destroy(d.geometry);d.mesh.release();}
     this.dies.clear();
+    this.towerMaterial?.release();this.towerMaterial=undefined;
     this.medalMaterial?.release();this.medalMaterial=undefined;
     this.material?.release();this.material=undefined;
     if(this.dispatcher)this.p.destroy(this.dispatcher);this.dispatcher=undefined;

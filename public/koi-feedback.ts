@@ -277,8 +277,25 @@ export class Feedback {
       }
     }
   }
+  pegHit(row:number){
+    if(this.time>this.lastDrop+.032){
+      this.lastDrop=this.time;
+      this.audio.coinBounce(1760+row*190+Math.random()*80,.065,.034);
+    }
+  }
   coinEvent(ev:CoinEvent){
-    if(ev.kind==='chute'){
+    if(ev.kind==='tower'){
+      if(this.time>this.lastDrop+.055){
+        this.lastDrop=this.time;
+        this.audio.coinBounce(1960+Math.random()*540,.18,.09);
+        this.audio.tone(180,.10,.035,0,'triangle');
+      }
+    } else if(ev.kind==='towerCrack'){
+      if(this.time>this.lastDrop+.08){
+        this.lastDrop=this.time;
+        this.audio.coinBounce(1420+Math.random()*280,.10,.048);
+      }
+    } else if(ev.kind==='chute'){
       if(this.time>this.lastChute+.038){
         this.lastChute=this.time;
         this.audio.coinBounce(2180+ev.value*65,.11,.064);

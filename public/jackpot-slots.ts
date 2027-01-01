@@ -82,6 +82,16 @@ function drawCabinet(c: Pen, r: SlotRect) {
   c.roundRect(winX - 1, winTop - 1, winW + 2, winH + 2, 8);
   c.fill();
 
+  // Subtle top coin-entry chutes (one over each reel column) feeding the pegboard.
+  for (let i = 0; i < 3; i++) {
+    const sx = winX + winW * ((i + 0.5) / 3);
+    const sw = Math.min(48, winW * 0.085);
+    c.fillStyle = 'rgba(125,249,255,0.34)';
+    c.beginPath();
+    c.roundRect(sx - sw * 0.5, winTop - 3, sw, 5, 2.5);
+    c.fill();
+  }
+
   // Sleek alternating electric cyan / ultraviolet LED nodes on both pillars.
   const bulbR = Math.max(2.6, Math.min(4.2, winX * 0.14));
   const count = narrow ? 5 : 6;
@@ -359,16 +369,79 @@ export function createJackpotGallery(sheet: HTMLCanvasElement, state: JackpotSta
   return { update, dispose() { book.remove(); label.textContent = original; } };
 }
 
-type FlyingCoin = {
-  sx: number; sy: number;
-  tx: number; ty: number;
-  wx: number; wz: number;
-  tier: 'common' | 'silver' | 'gold';
-  t: number; dur: number;
-  spin: number;
-  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  trail: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+type Peg = {
+  x: number;
+  y: number;
+  row: number;
+  flash: number;
 };
+
+type FlyingCoin = {
+  x: number; y: number;
+  vx: number; vy: number;
+  age: number;
+  tier: 'common' | 'silver' | 'gold';
+  value: number;
+  isJackpot: boolean;
+  px: number; py: number;
+};
+
+const MAX_PEGS = 64;
+const MAX_BOARD_COINS = 320;
+const MAX_JACKPOT_BOARD_COINS = 240;
+const PEG_COL_IDLE = new THREE.Color('#28546e');
+const PEG_COL_HIT = new THREE.Color('#b8ffff');
+const PEG_COL_GOLD = new THREE.Color('#ffe8a3');
+const COIN_TINT_WORD = new THREE.Color('#ffffff');
+const COIN_TINT_JP = new THREE.Color('#e2ecf7');
+const COIN_TINT_CROWN = new THREE.Color('#8e9cb0');
+const TRAIL_WORD_GOLD = new THREE.Color('#ffd478');
+const TRAIL_WORD_BLUE = new THREE.Color('#7df9ff');
+const TRAIL_WORD_BASE = new THREE.Color('#dce8f5');
+const TRAIL_JP = new THREE.Color('#8ee8ff');
+
+function makePegTex() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+  const g = c.getContext('2d')!;
+  // Machined recessed collar + domed brushed chrome arcade pin head!
+  const outer = g.createRadialGradient(32, 32, 16, 32, 32, 31);
+  outer.addColorStop(0, '#0a1220');
+  outer.addColorStop(0.55, '#1b2638');
+  outer.addColorStop(0.85, '#7e93ad');
+  outer.addColorStop(1, 'rgba(120,145,175,0)');
+  g.fillStyle = outer;
+  g.beginPath(); g.arc(32, 32, 31, 0, Math.PI * 2); g.fill();
+
+  const dome = g.createRadialGradient(25, 23, 2, 32, 32, 21);
+  dome.addColorStop(0, '#ffffff');
+  dome.addColorStop(0.32, '#d5e4f5');
+  dome.addColorStop(0.72, '#697e99');
+  dome.addColorStop(1, '#263142');
+  g.fillStyle = dome;
+  g.beginPath(); g.arc(32, 32, 21, 0, Math.PI * 2); g.fill();
+
+  g.strokeStyle = 'rgba(255,255,255,0.45)';
+  g.lineWidth = 2.2;
+  g.beginPath(); g.moveTo(22, 22); g.lineTo(29, 29); g.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makePegRingTex() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+  const g = c.getContext('2d')!;
+  const ring = g.createRadialGradient(32, 32, 10, 32, 32, 31);
+  ring.addColorStop(0, 'rgba(125,249,255,0)');
+  ring.addColorStop(0.45, 'rgba(125,249,255,0.85)');
+  ring.addColorStop(0.75, 'rgba(125,249,255,0.28)');
+  ring.addColorStop(1, 'rgba(125,249,255,0)');
+  g.fillStyle = ring;
+  g.beginPath(); g.arc(32, 32, 31, 0, Math.PI * 2); g.fill();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 function makeFlyingCoinTex(tier: 'common' | 'silver' | 'gold') {
   const tex = new THREE.CanvasTexture(krFlyingCoinCanvas(tier));
@@ -382,9 +455,26 @@ export class JackpotCabinet {
   private cabinetPanel: Panel;
   private stakePanel: Panel;
   private payPanel: Panel;
+  private pegs: Peg[] = [];
+  private pegR = 5;
+  private coinR = 11;
+  private pegTex: THREE.CanvasTexture;
+  private pegRingTex: THREE.CanvasTexture;
+  private pegMesh: THREE.InstancedMesh;
+  private pegGlowMesh: THREE.InstancedMesh;
+  private coinMesh: THREE.InstancedMesh;
+  private coinTrailMesh: THREE.InstancedMesh;
+  private tmpMat = new THREE.Matrix4();
+  private tmpPos = new THREE.Vector3();
+  private tmpScale = new THREE.Vector3(1, 1, 1);
+  private tmpQuat = new THREE.Quaternion();
+  private tmpZAxis = new THREE.Vector3(0, 0, 1);
+  private tmpColor = new THREE.Color();
   private flying: FlyingCoin[] = [];
-  private flyingTex: Record<'common' | 'silver' | 'gold', THREE.CanvasTexture>;
+  private jackpotOnBoard = 0;
+  private coinTex: THREE.CanvasTexture;
   private trailGeo = new THREE.PlaneGeometry(1, 1);
+  private stepAccum = 0;
   private reelMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private uniforms: {
     uSheet: { value: THREE.Texture };
@@ -410,15 +500,52 @@ export class JackpotCabinet {
     this.tex.generateMipmaps = true;
     this.tex.minFilter = THREE.LinearMipmapLinearFilter;
     this.tex.anisotropy = 4;
-    this.flyingTex = {
-      common: makeFlyingCoinTex('common'),
-      silver: makeFlyingCoinTex('silver'),
-      gold: makeFlyingCoinTex('gold'),
-    };
+    this.coinTex = makeFlyingCoinTex('common');
 
     this.cabinetPanel = new Panel(group, -86, 'jackpot-cabinet');
     this.stakePanel = new Panel(group, -84, 'jackpot-stake');
     this.payPanel = new Panel(group, -84, 'jackpot-pay');
+
+    // Machined chrome Pachinko/Plinko pegs mounted on the front glass of the slot cabinet
+    // (renderOrder -84/-83/-82/-81: crisp over reels (-85), cleanly BEHIND falling words (10)!).
+    this.pegTex = makePegTex();
+    this.pegRingTex = makePegRingTex();
+    const pegGlowMat = new THREE.MeshBasicMaterial({
+      map: this.pegRingTex, transparent: true, opacity: 0.9,
+      blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false,
+    });
+    this.pegGlowMesh = new THREE.InstancedMesh(this.trailGeo, pegGlowMat, MAX_PEGS);
+    this.pegGlowMesh.renderOrder = -84;
+    this.pegGlowMesh.count = 0;
+    this.pegGlowMesh.frustumCulled = false;
+
+    const pegMat = new THREE.MeshBasicMaterial({
+      map: this.pegTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+    });
+    this.pegMesh = new THREE.InstancedMesh(this.trailGeo, pegMat, MAX_PEGS);
+    this.pegMesh.renderOrder = -83;
+    this.pegMesh.count = 0;
+    this.pegMesh.frustumCulled = false;
+
+    // GPU-instanced pegboard coins & additive trails (2 draw calls total for up to 320 coins!).
+    const coinTrailMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff', transparent: true, opacity: 0.28,
+      blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false,
+    });
+    this.coinTrailMesh = new THREE.InstancedMesh(this.trailGeo, coinTrailMat, MAX_BOARD_COINS);
+    this.coinTrailMesh.renderOrder = -82;
+    this.coinTrailMesh.count = 0;
+    this.coinTrailMesh.frustumCulled = false;
+
+    const coinMat = new THREE.MeshBasicMaterial({
+      map: this.coinTex, transparent: true, opacity: 0.92,
+      depthTest: false, depthWrite: false, toneMapped: false,
+    });
+    this.coinMesh = new THREE.InstancedMesh(this.trailGeo, coinMat, MAX_BOARD_COINS);
+    this.coinMesh.renderOrder = -81;
+    this.coinMesh.count = 0;
+    this.coinMesh.frustumCulled = false;
+    group.add(this.pegGlowMesh, this.pegMesh, this.coinTrailMesh, this.coinMesh);
 
     const flatStrips: number[] = [];
     for (const strip of JACKPOT_STRIPS) flatStrips.push(...strip);
@@ -459,8 +586,56 @@ export class JackpotCabinet {
     this.reelMesh.position.set(r.cx, -(r.winTop + r.winH * 0.5), 0);
     this.reelMesh.scale.set(r.winW, r.winH, 1);
     this.uniforms.uAspect.value = r.winW / r.winH;
+    this.buildPegs(r);
     this.lastStakeStamp = '';
     this.lastPayMult = -1;
+  }
+
+  private buildPegs(r: SlotRect) {
+    this.pegs.length = 0;
+    const left = r.cx - r.winW * 0.5;
+    const rows = 5;
+    const cols = r.narrow ? 7 : 11;
+    const rowFracs = [0.20, 0.365, 0.53, 0.695, 0.86];
+    const marginX = r.narrow ? 0.10 : 0.08;
+    const pitchX = (r.winW * (1 - marginX * 2)) / (cols - 1);
+    this.pegR = Math.max(3.6, Math.min(5.2, Math.min(r.winW * 0.0068, r.winH * 0.0165)));
+    this.coinR = Math.max(7.5, Math.min(11.6, Math.min(r.winW * 0.0148, r.winH * 0.036)));
+    for (let row = 0; row < rows; row++) {
+      const odd = row % 2 === 1;
+      const count = odd ? cols - 1 : cols;
+      const y = r.winTop + r.winH * rowFracs[row];
+      for (let i = 0; i < count; i++) {
+        const x = left + r.winW * marginX + (i + (odd ? 0.5 : 0)) * pitchX;
+        this.pegs.push({ x, y, row, flash: 0 });
+      }
+    }
+    this.syncPegMeshes(0);
+  }
+
+  private syncPegMeshes(dt: number) {
+    const n = Math.min(MAX_PEGS, this.pegs.length);
+    for (let i = 0; i < n; i++) {
+      const p = this.pegs[i];
+      if (p.flash > 0) p.flash = Math.max(0, p.flash - dt * 3.4);
+      const d = this.pegR * 2.55;
+      this.tmpPos.set(p.x, -p.y, 0);
+      this.tmpScale.set(d, d, 1);
+      this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+      this.pegMesh.setMatrixAt(i, this.tmpMat);
+
+      const gd = this.pegR * (3.1 + p.flash * 2.8);
+      this.tmpScale.set(gd, gd, 1);
+      this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+      this.pegGlowMesh.setMatrixAt(i, this.tmpMat);
+      this.tmpColor.copy(PEG_COL_IDLE).lerp(p.row === 4 ? PEG_COL_GOLD : PEG_COL_HIT, p.flash);
+      this.pegGlowMesh.setColorAt(i, this.tmpColor);
+    }
+    this.pegMesh.count = n;
+    this.pegGlowMesh.count = n;
+    this.pegMesh.instanceMatrix.needsUpdate = true;
+    this.pegGlowMesh.instanceMatrix.needsUpdate = true;
+    if (this.pegGlowMesh.instanceColor) this.pegGlowMesh.instanceColor.needsUpdate = true;
   }
 
   sync(dt: number, slots: JackpotSlots, r: KoiRun, reduced: boolean) {
@@ -502,65 +677,204 @@ export class JackpotCabinet {
     }
   }
 
-  // Launch a gleaming spinning coin straight OUT of the typed word across the slot machine
-  // down to the exact projected landing spot on the elevated 3D upper deck!
-  launchWordCoin(sx: number, sy: number, tx: number, ty: number, wx: number, wz: number, tier: 'common' | 'silver' | 'gold') {
-    if (this.flying.length >= 12) return;
-    const mat = new THREE.MeshBasicMaterial({ map: this.flyingTex[tier], transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
-    const mesh = new THREE.Mesh(this.trailGeo, mat);
-    mesh.renderOrder = 22;
-    const trailMat = new THREE.MeshBasicMaterial({
-      color: tier === 'gold' ? '#ffd478' : tier === 'silver' ? '#7df9ff' : '#dce8f5',
-      transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false,
-    });
-    const trail = new THREE.Mesh(this.trailGeo, trailMat);
-    trail.renderOrder = 21;
-    this.group.add(trail, mesh);
-    this.flying.push({ sx, sy, tx, ty, wx, wz, tier, t: 0, dur: 0.28, spin: 0, mesh, trail });
+  // Drop a gleaming upright silver coin from the very TOP of the pegboard directly above
+  // the word's horizontal X position so it bounces physically through all 5 peg rows!
+  launchWordCoin(screenX: number, _screenY: number, tier: 'common' | 'silver' | 'gold') {
+    const r = this.rect;
+    if (!r || this.flying.length >= MAX_BOARD_COINS) return false;
+    const left = r.cx - r.winW * 0.5;
+    const right = left + r.winW;
+    const pad = this.coinR + 8;
+    const sx = Math.max(left + pad, Math.min(right - pad, screenX));
+    const sy = r.winTop + this.coinR * 0.45;
+    const vx = (Math.random() - 0.5) * 90;
+    const vy = 45 + Math.random() * 40;
+    this.flying.push({ x: sx, y: sy, vx, vy, age: 0, tier, value: 1, isJackpot: false, px: sx, py: sy });
+    return true;
   }
 
-  updateFlying(dt: number, onLand: (wx: number, wz: number, tier: 'common' | 'silver' | 'gold') => void) {
+  // Drop a real jackpot coin straight down from the top slot opening into the chrome pegboard!
+  dropJackpotCoin(normX: number, value: number) {
+    const r = this.rect;
+    if (!r || this.jackpotOnBoard >= MAX_JACKPOT_BOARD_COINS || this.flying.length >= MAX_BOARD_COINS - 24) return false;
+    const left = r.cx - r.winW * 0.5;
+    const right = left + r.winW;
+    const pad = this.coinR + 8;
+    const sx = Math.max(left + pad, Math.min(right - pad, left + r.winW * (0.06 + Math.max(0, Math.min(1, normX)) * 0.88)));
+    const sy = r.winTop + this.coinR * 0.45;
+    const vx = (Math.random() - 0.5) * 115;
+    const vy = 65 + Math.random() * 55;
+    this.flying.push({ x: sx, y: sy, vx, vy, age: 0, tier: 'common', value, isJackpot: true, px: sx, py: sy });
+    this.jackpotOnBoard++;
+    return true;
+  }
+
+  updateFlying(
+    dt: number,
+    onLand: (wx: number, wz: number, tier: 'common' | 'silver' | 'gold', vxHint: number, isJackpot: boolean, value: number) => void,
+    onPegHit?: (row: number) => void,
+  ) {
+    const r = this.rect;
+    if (!r) return;
+    const left = r.cx - r.winW * 0.5;
+    const right = left + r.winW;
+    const coinR = this.coinR;
+    const pegR = this.pegR;
+    const sumR = coinR + pegR;
+    const sumR2 = sumR * sumR;
+    const gravity = r.winH * 3.1;
+    const fixedDt = 1 / 120;
+    this.stepAccum = Math.min(fixedDt * 8, this.stepAccum + Math.min(0.05, dt));
+    let hitPeg = -1;
+
+    while (this.stepAccum >= fixedDt) {
+      this.stepAccum -= fixedDt;
+      const n = this.flying.length;
+      for (let i = 0; i < n; i++) {
+        const c = this.flying[i];
+        c.px = c.x; c.py = c.y;
+        c.age += fixedDt;
+        c.vy += gravity * fixedDt;
+        c.vx *= 0.9985;
+        c.x += c.vx * fixedDt;
+        c.y += c.vy * fixedDt;
+
+        // Bounce cleanly off left/right chrome cabinet rails.
+        if (c.x < left + coinR) { c.x = left + coinR; c.vx = Math.abs(c.vx) * 0.54; }
+        else if (c.x > right - coinR) { c.x = right - coinR; c.vx = -Math.abs(c.vx) * 0.54; }
+
+        // Elastic circle-circle collision against every chrome peg on the wall!
+        for (let j = 0; j < this.pegs.length; j++) {
+          const p = this.pegs[j];
+          const dx = c.x - p.x;
+          const dy = c.y - p.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= sumR2 || d2 < 1e-6) continue;
+          const d = Math.sqrt(d2);
+          const nx = dx / d, ny = dy / d;
+          c.x = p.x + nx * sumR;
+          c.y = p.y + ny * sumR;
+          const vn = c.vx * nx + c.vy * ny;
+          if (vn < 0) {
+            const e = 0.56;
+            c.vx -= (1 + e) * vn * nx;
+            c.vy -= (1 + e) * vn * ny;
+            const tx = -ny, ty = nx;
+            const vt = c.vx * tx + c.vy * ty;
+            c.vx -= vt * 0.06 * tx;
+            c.vy -= vt * 0.06 * ty;
+            // Anti-stall nudge so a coin never balances straight atop a peg!
+            if (Math.abs(nx) < 0.16 && Math.abs(c.vx) < 28 && ny < -0.5) {
+              c.vx += (Math.random() < 0.5 ? -1 : 1) * (44 + Math.random() * 28);
+            }
+            if (Math.abs(vn) > 25) {
+              p.flash = 1.0;
+              hitPeg = p.row;
+            }
+          }
+        }
+      }
+
+      // Sweep-and-prune X-sorted coin bumps (O(n log n) even with 240+ jackpot coins on the wall!).
+      if (n > 1) {
+        this.flying.sort((a, b) => a.x - b.x);
+        const diam = coinR * 2, diam2 = diam * diam;
+        for (let i = 0; i < n; i++) {
+          const a = this.flying[i];
+          for (let j = i + 1; j < n; j++) {
+            const b = this.flying[j];
+            const dx = b.x - a.x;
+            if (dx >= diam) break;
+            const dy = b.y - a.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 >= diam2 || d2 < 1e-6) continue;
+            const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+            const ov = (diam - d) * 0.5;
+            a.x -= nx * ov; a.y -= ny * ov;
+            b.x += nx * ov; b.y += ny * ov;
+            const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+            const vn = rvx * nx + rvy * ny;
+            if (vn < 0) {
+              const imp = -0.80 * vn;
+              a.vx -= imp * nx; a.vy -= imp * ny;
+              b.vx += imp * nx; b.vy += imp * ny;
+            }
+          }
+        }
+      }
+    }
+
+    if (hitPeg >= 0) onPegHit?.(hitPeg);
+    this.syncPegMeshes(dt);
+
+    // Hand off exiting coins into real 3D PhysX on deck 1, then upload instanced transforms!
     for (let i = this.flying.length - 1; i >= 0; i--) {
       const f = this.flying[i];
-      f.t += dt;
-      const u = Math.min(1, f.t / f.dur);
-      // Slight upward pop then gravity plunge directly onto the deck!
-      const x = f.sx + (f.tx - f.sx) * u;
-      const easeY = u * u;
-      const hop = -Math.sin(u * Math.PI) * 24;
-      const y = f.sy + (f.ty - f.sy) * easeY + hop;
-      const size = 34 - u * 14;
-      const flip = 0.28 + 0.72 * Math.abs(Math.cos(u * Math.PI * 3.5));
-      f.mesh.position.set(x, -y, 0);
-      f.mesh.scale.set(size * flip, size, 1);
-      f.mesh.rotation.z = u * 2.2;
-      // Glowing streak trailing above the plunging coin.
-      const prevU = Math.max(0, u - 0.16);
-      const px = f.sx + (f.tx - f.sx) * prevU;
-      const py = f.sy + (f.ty - f.sy) * (prevU * prevU) - Math.sin(prevU * Math.PI) * 24;
-      const len = Math.max(6, Math.hypot(x - px, y - py));
-      f.trail.position.set((x + px) * 0.5, -(y + py) * 0.5, 0);
-      f.trail.scale.set(size * 0.36, len, 1);
-      f.trail.rotation.z = Math.atan2(-(y - py), x - px) - Math.PI / 2;
-      f.trail.material.opacity = 0.55 * (1 - u * 0.5);
-      if (u >= 1) {
-        onLand(f.wx, f.wz, f.tier);
-        f.mesh.removeFromParent(); f.mesh.material.dispose();
-        f.trail.removeFromParent(); f.trail.material.dispose();
-        this.flying.splice(i, 1);
+      if (f.y >= r.winBottom + coinR * 0.65 || f.age > 3.5) {
+        const u = Math.max(0, Math.min(1, (f.x - left) / r.winW));
+        const wx = (u - 0.5) * 15.6;
+        const wz = 1.65 + (Math.random() - 0.5) * 0.55;
+        const vxHint = Math.max(-1.6, Math.min(1.6, f.vx * 0.004));
+        if (f.isJackpot) this.jackpotOnBoard = Math.max(0, this.jackpotOnBoard - 1);
+        onLand(wx, wz, f.tier, vxHint, f.isJackpot, f.value);
+        this.flying[i] = this.flying[this.flying.length - 1];
+        this.flying.pop();
       }
+    }
+
+    const count = Math.min(MAX_BOARD_COINS, this.flying.length);
+    const size = coinR * 2.05;
+    for (let i = 0; i < count; i++) {
+      const f = this.flying[i];
+      // Strictly upright & face-on silver coin (no tilt or flip squash!).
+      this.tmpPos.set(f.x, -f.y, 0);
+      this.tmpScale.set(size, size, 1);
+      this.tmpQuat.set(0, 0, 0, 1);
+      this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+      this.coinMesh.setMatrixAt(i, this.tmpMat);
+      this.coinMesh.setColorAt(i, f.isJackpot ? (f.value >= 25 ? COIN_TINT_CROWN : COIN_TINT_JP) : COIN_TINT_WORD);
+
+      const dx = f.x - f.px, dy = f.y - f.py;
+      const len = Math.max(4, Math.min(26, Math.hypot(dx, dy) * 2.2));
+      this.tmpPos.set(f.x - dx * 0.7, -(f.y - dy * 0.7), 0);
+      this.tmpScale.set(size * 0.30, len, 1);
+      this.tmpQuat.setFromAxisAngle(this.tmpZAxis, Math.atan2(-dy, dx) - Math.PI / 2);
+      this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+      this.coinTrailMesh.setMatrixAt(i, this.tmpMat);
+      this.coinTrailMesh.setColorAt(
+        i,
+        f.isJackpot
+          ? TRAIL_JP
+          : f.tier === 'gold'
+            ? TRAIL_WORD_GOLD
+            : f.tier === 'silver'
+              ? TRAIL_WORD_BLUE
+              : TRAIL_WORD_BASE,
+      );
+    }
+    this.coinMesh.count = count;
+    this.coinTrailMesh.count = count;
+    if (count > 0) {
+      this.coinMesh.instanceMatrix.needsUpdate = true;
+      this.coinTrailMesh.instanceMatrix.needsUpdate = true;
+      if (this.coinMesh.instanceColor) this.coinMesh.instanceColor.needsUpdate = true;
+      if (this.coinTrailMesh.instanceColor) this.coinTrailMesh.instanceColor.needsUpdate = true;
     }
   }
 
   get flyingCount() { return this.flying.length; }
+  get jackpotFlyingCount() { return this.jackpotOnBoard; }
+  get pegCount() { return this.pegs.length; }
 
   dispose() {
-    for (const f of this.flying) {
-      f.mesh.removeFromParent(); f.mesh.material.dispose();
-      f.trail.removeFromParent(); f.trail.material.dispose();
-    }
     this.flying.length = 0;
-    this.flyingTex.common.dispose(); this.flyingTex.silver.dispose(); this.flyingTex.gold.dispose();
+    this.jackpotOnBoard = 0;
+    this.coinMesh.removeFromParent(); (this.coinMesh.material as THREE.Material).dispose();
+    this.coinTrailMesh.removeFromParent(); (this.coinTrailMesh.material as THREE.Material).dispose();
+    this.coinTex.dispose();
+    this.pegMesh.removeFromParent(); (this.pegMesh.material as THREE.Material).dispose();
+    this.pegGlowMesh.removeFromParent(); (this.pegGlowMesh.material as THREE.Material).dispose();
+    this.pegTex.dispose(); this.pegRingTex.dispose();
     this.trailGeo.dispose();
     this.cabinetPanel.dispose();
     this.stakePanel.dispose();

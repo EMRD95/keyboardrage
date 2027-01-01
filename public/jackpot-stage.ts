@@ -462,7 +462,7 @@ type Spark = {
 };
 
 const MAX_SPARKS = 140;
-const MAX_PER_BUCKET = 1200;
+const MAX_PER_BUCKET = 2000;
 const COL_WIN_A = new THREE.Color('#4dffb5');
 const COL_WIN_B = new THREE.Color('#7df9ff');
 const COL_CHUTE_A = new THREE.Color('#4dffb5');
@@ -496,6 +496,8 @@ export class JackpotStage {
   private bulbPositions: THREE.Vector3[] = [];
   private sparkMesh: THREE.InstancedMesh;
   private sparks: Spark[] = [];
+  private baseCam = new THREE.Vector3(0, 17, 30);
+  private shake = 0;
   private dummy = new THREE.Object3D();
   private tmpColor = new THREE.Color();
   private tmpQuat = new THREE.Quaternion();
@@ -816,12 +818,14 @@ export class JackpotStage {
     // waterfall drop cliff, lower deck + towers, and glowing jade funnel) BELOW y ≈ 41%!
     if (aspect < 0.9) {
       this.camera.fov = 52;
-      this.camera.position.set(0, 31, 41);
+      this.baseCam.set(0, 31, 41);
+      this.camera.position.copy(this.baseCam);
       this.camera.lookAt(0, 1.5, -1);
       this.bgMat.map = this.bgTall;
     } else {
       this.camera.fov = 46;
-      this.camera.position.set(0, 17, 30);
+      this.baseCam.set(0, 17, 30);
+      this.camera.position.copy(this.baseCam);
       this.camera.lookAt(0, 1, 0);
       this.bgMat.map = this.bgWide;
     }
@@ -888,9 +892,29 @@ export class JackpotStage {
       const ev = table.events.pop()!;
       onEvent?.(ev);
       if (reduced) continue;
-      if (ev.kind === 'chute') { if (Math.random() < 0.45) this.emitSpark(ev.x, ev.y, ev.z, ev.value >= 25 ? '#7df9ff' : '#b684ff', 1, 1.4, 2.0); }
+      if (ev.kind === 'tower') {
+        this.emitSpark(ev.x, ev.y, ev.z, '#eef8ff', 10, 3.2, 4.4);
+        this.emitSpark(ev.x, ev.y, ev.z, '#7df9ff', 6, 3.8, 3.6);
+        this.shake = Math.min(0.28, this.shake + 0.12);
+      } else if (ev.kind === 'towerCrack') {
+        this.emitSpark(ev.x, ev.y, ev.z, '#7df9ff', 5, 2.2, 2.4);
+        this.shake = Math.min(0.18, this.shake + 0.035);
+      } else if (ev.kind === 'chute') { if (Math.random() < 0.45) this.emitSpark(ev.x, ev.y, ev.z, ev.value >= 25 ? '#7df9ff' : '#b684ff', 1, 1.4, 2.0); }
       else if (ev.kind === 'win') this.emitSpark(ev.x, 0.2, ev.z, ev.value >= 25 ? '#7df9ff' : '#4dffb5', ev.value >= 25 ? 4 : 1, 1.6, 3.2);
       else if (ev.kind === 'drop' && Math.random() < 0.30) this.emitSpark(ev.x, ev.y, ev.z, '#7df9ff', 1, 1.0, 1.8);
+    }
+
+    // Subtle damped arcade camera thump while the hollow centerpiece tower collapses!
+    if (this.shake > 0.002 && !reduced) {
+      this.shake = Math.max(0, this.shake - dt * 1.4);
+      const s = this.shake;
+      this.camera.position.set(
+        this.baseCam.x + Math.sin(this.time * 73) * s,
+        this.baseCam.y + Math.cos(this.time * 61) * s * 0.65,
+        this.baseCam.z,
+      );
+    } else if (this.camera.position.distanceToSquared(this.baseCam) > 1e-6) {
+      this.camera.position.copy(this.baseCam);
     }
 
     // Populate the 4 PBR InstancedMesh coin buckets with per-coin patina + pile-depth AO!

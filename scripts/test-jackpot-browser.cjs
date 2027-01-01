@@ -97,14 +97,16 @@ fs.mkdirSync(out, { recursive: true });
     });
     console.log('Word coin flying launch:', launch);
     assert.equal(launch.flying, 3);
+    const rigPegCheck = await page.evaluate(() => rig.jackpotCab.pegCount);
+    assert.ok(rigPegCheck >= 40, `expected >= 40 chrome pegs on slot wall, got ${rigPegCheck}`);
     assert.ok(launch.targets[0] < -5 && Math.abs(launch.targets[1]) < 0.5 && launch.targets[2] > 5);
-    await page.waitForTimeout(95);
+    await page.waitForTimeout(360);
     await page.screenshot({ path: path.join(out, 'v3-desktop-flying-coins.png') });
-    await page.waitForTimeout(420);
+    await page.waitForFunction(() => rig.jackpotCab.flyingCount === 0, null, { timeout: 4500 });
     const landed = await page.evaluate(() => ({ flying: rig.jackpotCab.flyingCount, after: rig.jackpotTable.disks.length, exitsAfter: rig.jackpotTable.won + rig.jackpotTable.lost }));
     console.log('Word coin landed:', landed);
     assert.equal(landed.flying, 0);
-    assert.ok(landed.after + (landed.exitsAfter - launch.exitsBefore) >= launch.before + 3, 'all 3 flying coins must materialize as real PhysX coins');
+    assert.ok(landed.after + (landed.exitsAfter - launch.exitsBefore) >= launch.before + 3, 'all 3 pegboard coins must materialize as real PhysX coins on deck 1');
 
     // 1. Desktop Idle (showing real 3D PBR two-deck coin pusher + angled brass funnel + shadows)
     await page.screenshot({ path: path.join(out, 'v2-desktop-idle.png') });
@@ -139,11 +141,24 @@ fs.mkdirSync(out, { recursive: true });
     });
     console.log('Mid 1,500-coin real PhysX cascade:', midCascade);
     assert.equal(midCascade.hasRainMeshes, false, 'fake non-colliding rainMeshes must be removed');
-    assert.ok(midCascade.disks <= 1220, `expected real PhysX cap <= 1220, got ${midCascade.disks}`);
+    assert.ok(midCascade.disks <= 1830, `expected real PhysX cap <= 1830, got ${midCascade.disks}`);
     assert.ok(midCascade.maxY <= 4.1, `coins must drop straight down from chute (<= 4.1), not shoot skyward: ${midCascade.maxY}`);
     assert.ok(midCascade.showerQueue < 1320, `expected continuous non-stop flow (>180 dropped in 2.6s), got ${1500 - midCascade.showerQueue}`);
     assert.ok(midCascade.bankMid > bankBefore, 'bank must count UP live as real coins drop from chute');
     await page.screenshot({ path: path.join(out, 'v2-desktop-win-shower.png') });
+
+    // Confirm a typed gold word (3 coins) launches IMMEDIATELY even during a full jackpot cascade!
+    const wordDuringJackpot = await page.evaluate(() => {
+      const beforeMints = g.koi.mints.length;
+      g.koi.focus = { ...g.koi.focus, x: 0.5, y: 0.25 };
+      g.koi.finish('gold', true, 'gold ');
+      return { beforeMints, queued: g.koi.mints.length };
+    });
+    assert.equal(wordDuringJackpot.queued - wordDuringJackpot.beforeMints, 3, 'gold word must enqueue 3 silver coins');
+    await page.waitForTimeout(80);
+    const wordLaunched = await page.evaluate(() => ({ queuedLeft: g.koi.mints.length, flying: rig.jackpotCab.flyingCount }));
+    assert.equal(wordLaunched.queuedLeft, 0, 'gold word coins must launch immediately even mid-jackpot');
+    console.log('Word coins during jackpot:', { wordDuringJackpot, wordLaunched });
 
     // 3. Let the continuous real PhysX avalanche run another 4s — verify ZERO stalling!
     await page.waitForTimeout(4000);
@@ -196,7 +211,7 @@ fs.mkdirSync(out, { recursive: true });
     assert.ok(Math.abs(afterReload.showerQueue - beforeReload.showerQueue) <= 25, `showerQueue must resume cleanly (${beforeReload.showerQueue} -> ${afterReload.showerQueue})`);
     assert.ok(afterReload.won >= beforeReload.won && afterReload.won - beforeReload.won <= 20, `won counter must resume cleanly (${beforeReload.won} -> ${afterReload.won})`);
     assert.ok(afterReload.lost >= beforeReload.lost && afterReload.lost - beforeReload.lost <= 20, `lost counter must resume cleanly (${beforeReload.lost} -> ${afterReload.lost})`);
-    assert.ok(afterReload.bank >= beforeReload.bank && afterReload.bank - beforeReload.bank <= 60, `BANK must resume without phantom jump (${beforeReload.bank} -> ${afterReload.bank})`);
+    assert.ok(afterReload.bank >= beforeReload.bank && afterReload.bank - beforeReload.bank <= 140, `BANK must resume without phantom jump (${beforeReload.bank} -> ${afterReload.bank})`);
 
     // Flush remaining queue cleanly (testing unload safety) and verify exact balance + localStorage!
     const postWin = await page.evaluate(() => {

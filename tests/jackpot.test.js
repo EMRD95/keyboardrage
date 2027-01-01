@@ -166,7 +166,7 @@ test('accelerating continuously speeds up the progress bar past 15s real-time pa
   assert.ok(flatMs >= 14800, `expected steady 60 WPM pace to take ~15s, got ${flatMs}ms`);
 });
 
-test('centerpiece hollow coin tower stays fixed to the floor under avalanche, impulses, and old fallen saves', async (t) => {
+test('monolithic hollow coin tower stays calm idle, slides forward under avalanche, tips, shatters into 256 coins, and persists state', async (t) => {
   const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
   const root = path.resolve(__dirname, '..');
   const pkg = path.join(root, 'node_modules/physx-js-webidl');
@@ -182,58 +182,86 @@ test('centerpiece hollow coin tower stays fixed to the floor under avalanche, im
   const { JackpotState } = load('jackpot');
   const { KoiRun } = load('koi-engine');
 
+  // 1. Calm idle: zero movement, zero wobble, zero drops over 3s.
   const world = await PhysXPusherWorld.create({ dynamicCCD: 'speculative' });
   t.after(() => world.dispose());
   const table = new JackpotTable(world, () => {}, INITIAL_JACKPOT_TABLE);
-  const mega0 = table.disks.filter(c => c.tower === JP_MEGA_TOWER_ID);
-  assert.equal(mega0.length, 256);
-  const before = new Map(mega0.map(c => [c.id, [c.x, c.y, c.z, c.qx, c.qy, c.qz, c.qw]]));
+  const rIdle = new KoiRun();
+  rIdle.jackpot = new JackpotState();
+  const mega0 = table.snapshot().mega;
+  assert.ok(mega0 && table.disks.filter(c => c.tower === JP_MEGA_TOWER_ID).length === 256);
+  for (let i = 0; i < 180; i++) table.update(1 / 60, rIdle);
+  const megaIdle = table.snapshot().mega;
+  assert.ok(Math.hypot(megaIdle.x - mega0.x, megaIdle.y - mega0.y, megaIdle.z - mega0.z) < 1e-4);
+  assert.equal(table.won, 0);
+  assert.equal(table.lost, 0);
 
-  // Trigger a heavy avalanche + tilt + direct lateral impulses into the tower!
+  // 2. Heavy avalanche: slides upright -> unlocks tipping at lip -> shatters into 256 real dynamic coins!
   const r = new KoiRun();
   r.jackpot = new JackpotState();
-  r.jackpot.showerQueue = 600;
-  r.jackpot.payoutQueue = 600;
-  table.tilt();
-  world.imports.px_impulse(mega0[mega0.length - 1].id, 0.5, 0.2, 0.5);
-  for (let i = 0; i < 240; i++) {
-    if (i === 150) table.tilt();
+  r.jackpot.showerQueue = 1500;
+  r.jackpot.payoutQueue = 1500;
+  let sawSlide = false, sawTipped = false, sawBreaking = false, sawPartialRows = false, sawShatter = false, midSnap = null;
+  for (let i = 0; i < 420; i++) {
     table.update(1 / 60, r);
-  }
-  const megaAfter = table.disks.filter(c => c.tower === JP_MEGA_TOWER_ID);
-  assert.equal(megaAfter.length, 256);
-  let maxMove = 0;
-  for (const c of megaAfter) {
-    const b = before.get(c.id);
-    assert.equal(c.exit, 0);
-    maxMove = Math.max(maxMove, Math.hypot(c.x - b[0], c.y - b[1], c.z - b[2]));
-  }
-  assert.ok(maxMove < 1e-6, `expected fixed tower displacement ~0, got ${maxMove}`);
-  assert.ok(r.jackpot.showerQueue < 500, 'expected avalanche coins to pour during stress test');
-
-  // Verify reward towers spawned when built === 1 never reuse JP_MEGA_TOWER_ID.
-  const t2World = await PhysXPusherWorld.create({ dynamicCCD: 'speculative' });
-  t.after(() => t2World.dispose());
-  const corrupted = structuredClone(INITIAL_JACKPOT_TABLE);
-  corrupted.won = 17;
-  corrupted.lost = 5;
-  corrupted.built = 1;
-  for (let i = 0; i < corrupted.disks.length; i += 12) {
-    if (corrupted.disks[i + 8] === JP_MEGA_TOWER_ID) {
-      corrupted.disks[i] += 3.5;
-      corrupted.disks[i + 1] = 0.08;
-      corrupted.disks[i + 3] = 0.7071;
-      corrupted.disks[i + 6] = 0.7071;
+    const m = table.snapshot().mega;
+    const remMega = table.disks.filter(c => c.tower === JP_MEGA_TOWER_ID).length;
+    if (m && !m.tipped && m.z > mega0.z + 0.35) {
+      sawSlide = true;
+      assert.ok(Math.hypot(m.qx, m.qz) < 1e-4, 'expected upright sliding before front edge');
+      if (!midSnap) midSnap = table.snapshot();
+    }
+    if (m && m.tipped) sawTipped = true;
+    if (table.isMegaBreaking) {
+      sawBreaking = true;
+      if (remMega > 0 && remMega < 256) sawPartialRows = true;
+    }
+    if (!m && !table.isMegaBreaking && remMega === 0 && !sawShatter) {
+      sawShatter = true;
+      assert.ok(table.disks.length >= 900);
     }
   }
-  // Inject a stray loose coin overlapping the hollow tower wall from an old collapsed save.
-  corrupted.disks.push(1.016, 0.5, 10.25, 0, 0, 0, 1, 1, 0, 0, 0, 0);
-  const t2 = new JackpotTable(t2World, () => {}, corrupted);
-  const healed = t2.disks.filter(c => c.tower === JP_MEGA_TOWER_ID);
-  assert.equal(healed.length, 256);
-  assert.equal(t2.won, 17);
-  assert.equal(t2.lost, 5);
-  assert.ok(Math.max(...healed.map(c => Math.hypot(c.qx, c.qz))) < 1e-6);
-  assert.ok(Math.abs(Math.min(...healed.map(c => c.y)) - 0.032) < 1e-4);
-  assert.ok(Math.abs(Math.max(...healed.map(c => c.y)) - 2.016) < 1e-4);
+  assert.ok(sawSlide, 'expected tower to slide forward while upright');
+  assert.ok(sawTipped, 'expected tower to unlock tipping at front bumper');
+  assert.ok(sawBreaking && sawPartialRows, 'expected progressive top-down ring-by-ring collapse animation');
+  assert.ok(sawShatter, 'expected tower to finish shattering into 256 real dynamic coins');
+  assert.ok(table.won >= 200, `expected massive coin payout after shatter, got won=${table.won}`);
+
+  // 3. Mid-slide snapshot restores exact slid pose; post-shatter snapshot stays shattered (no dupe).
+  const wMid = await PhysXPusherWorld.create({ dynamicCCD: 'speculative' });
+  t.after(() => wMid.dispose());
+  const tMid = new JackpotTable(wMid, () => {}, midSnap);
+  assert.ok(Math.abs(tMid.snapshot().mega.z - midSnap.mega.z) < 0.01);
+  assert.equal(tMid.disks.filter(c => c.tower === JP_MEGA_TOWER_ID).length, 256);
+
+  const wDone = await PhysXPusherWorld.create({ dynamicCCD: 'speculative' });
+  t.after(() => wDone.dispose());
+  const doneSnap = table.snapshot();
+  assert.equal(doneSnap.mega, null);
+  const tDone = new JackpotTable(wDone, () => {}, doneSnap);
+  assert.equal(tDone.snapshot().mega, null);
+  assert.equal(tDone.disks.filter(c => c.tower === JP_MEGA_TOWER_ID).length, 0);
+
+  // 4. Old pre-monolith collapsed save (snap.mega undefined) upgrades upright while keeping won/lost.
+  const wOld = await PhysXPusherWorld.create({ dynamicCCD: 'speculative' });
+  t.after(() => wOld.dispose());
+  const legacy = structuredClone(INITIAL_JACKPOT_TABLE);
+  legacy.won = 17;
+  legacy.lost = 5;
+  legacy.built = 1;
+  for (let i = 0; i < legacy.disks.length; i += 12) {
+    if (legacy.disks[i + 8] === JP_MEGA_TOWER_ID) {
+      legacy.disks[i] += 3.5;
+      legacy.disks[i + 1] = 0.08;
+      legacy.disks[i + 3] = 0.7071;
+      legacy.disks[i + 6] = 0.7071;
+    }
+  }
+  legacy.disks.push(1.016, 0.5, 10.25, 0, 0, 0, 1, 1, 0, 0, 0, 0);
+  const tOld = new JackpotTable(wOld, () => {}, legacy);
+  const upgraded = tOld.snapshot().mega;
+  assert.ok(upgraded && Math.abs(upgraded.z - 10.25) < 1e-4 && Math.hypot(upgraded.qx, upgraded.qz) < 1e-4);
+  assert.equal(tOld.disks.filter(c => c.tower === JP_MEGA_TOWER_ID).length, 256);
+  assert.equal(tOld.won, 17);
+  assert.equal(tOld.lost, 5);
 });

@@ -9,7 +9,9 @@ export const JP_LOWER_EDGE = 12.6;
 export const JP_THICK = 0.064;       // ~8.9% of 0.72 diam -> realistic thin metal arcade coin!
 export const JP_RADIUS = 0.36;       // 0.72 diam -> ~25 crisp small arcade coins across!
 export const JP_DIAM = JP_RADIUS * 2;
-export const JP_CAPACITY = 1220;
+export const JP_CAPACITY = 1750;
+// Reserved headroom exclusively for typed word coins so words ALWAYS drop immediately even during a jackpot!
+export const JP_WORD_CAPACITY = JP_CAPACITY + 80;
 
 // Upper sliding reciprocating shelf ("two-deck" pusher).
 export const JP_UPPER_Y = 1.28;      // ~20 coin thicknesses above lower deck = tall waterfall drop!
@@ -17,11 +19,11 @@ export const JP_SHELF_LEN = 7.4;
 export const JP_UPPER_MIN_Z = 3.70;
 export const JP_UPPER_MAX_Z = 6.65;
 export const JP_UPPER_HZ = 0.44;
-// Smooth overdrive stroke during jackpot pours so ~100 real PhysX coins/s cascade NON-STOP
+// Smooth overdrive stroke during jackpot pours so ~200 real PhysX coins/s cascade NON-STOP
 // straight down from the top chute, across both decks, and off the front lip with zero pauses!
 const JP_DRIVE_MIN_Z = 2.95;
 const JP_DRIVE_MAX_Z = 7.05;
-const JP_DRIVE_HZ = 0.95;
+const JP_DRIVE_HZ = 1.15;
 // Beveled 12-gon PhysX hulls + 8 TGS iterations + low polished-metal friction keep resting towers
 // dead-still (0/168 movement) while letting 1,500+ poured coins flow non-stop at ~100 coins/s!
 export const JP_MEDAL = { facets: 18, collisionFacets: 12, collisionBevel: true, bevel: 0.007, grip: 0.26, slide: 0.19, bed: 0.03, iterations: 8, sleep: 0.004 };
@@ -44,13 +46,21 @@ const COIN_MASS = 0.014;
 export const JP_MEGA_TOWER_ID = 5;
 const MEGA_CENTER_Z = 10.25;
 // Pure classic TALL HOLLOW coin pusher tower: 8-sided x 32 rows (256 NORMAL-SIZE coins,
-// height ≈ 2.09u — 4x taller than the flanking towers!, hollow straight down the center!).
-// Fixed to the floor via kinematic PhysX bodies so dynamic avalanches never knock it over
-// (ready to animate rising smoothly out of the floor later via px_target when a bonus triggers).
+// height ≈ 2.048u — hollow straight down the center!).
+// Simulated as ONE heavy hollow-ring PhysX rigid body (low center of mass, smooth base friction,
+// pitch/roll locked until it reaches the front edge -> glides forward cleanly with the coins,
+// tips naturally over the bumper, then SHATTERS into 256 real dynamic silver coins!).
 const MEGA_SIDES = 8;
 const MEGA_ROWS = 32;
 const MEGA_RMULT = 1.08;
 const MEGA_RING_R = (JP_RADIUS * MEGA_RMULT) / Math.sin(Math.PI / MEGA_SIDES);
+const MEGA_HALF_H = (MEGA_ROWS * JP_THICK) * 0.5;
+const MEGA_WALL_HALF = JP_RADIUS * 0.94;
+const MEGA_MASS = 0.85;
+const LOCK_UPRIGHT = 40; // eLOCK_ANGULAR_X (8) | eLOCK_ANGULAR_Z (32)
+const MEGA_TIP_Z = JP_LOWER_EDGE - 0.92;
+const MEGA_BREAK_TILT = 0.20; // ~11.5° lean triggers progressive top-down ring collapse!
+const MEGA_SHATTER_Z = JP_LOWER_EDGE + 0.45;
 const SIDES = 6, ROWS = 5, TOWER_SIZE = SIDES * ROWS;
 const LANES = [-6.2, 6.2, -3.1, 3.1];
 
@@ -68,9 +78,15 @@ export type JackpotCoin = {
 };
 
 export type CoinEvent = {
-  kind: 'win' | 'loss' | 'drop' | 'chute';
+  kind: 'win' | 'loss' | 'drop' | 'chute' | 'tower' | 'towerCrack';
   x: number; y: number; z: number;
   value: number;
+};
+
+export type JackpotMegaSnapshot = {
+  x: number; y: number; z: number;
+  qx: number; qy: number; qz: number; qw: number;
+  tipped: boolean;
 };
 
 export type JackpotTableSnapshot = {
@@ -84,10 +100,44 @@ export type JackpotTableSnapshot = {
   seed: number;
   // Packed 12 values per coin: [x, y, z, qx, qy, qz, qw, value, tower, fromDeck, dropped, shower]
   disks: number[];
+  // Optional monolithic hollow tower state: object=standing/sliding, null=already shattered, undefined=seed upright
+  mega?: JackpotMegaSnapshot | null;
+};
+
+type MegaFollower = {
+  c: JackpotCoin;
+  lx: number; ly: number; lz: number;
+  lqx: number; lqy: number; lqz: number; lqw: number;
 };
 
 const SNAP_STRIDE = 12;
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
+
+function quatMul(
+  ax: number, ay: number, az: number, aw: number,
+  bx: number, by: number, bz: number, bw: number,
+): [number, number, number, number] {
+  return [
+    aw * bx + ax * bw + ay * bz - az * by,
+    aw * by - ax * bz + ay * bw + az * bx,
+    aw * bz + ax * by - ay * bx + az * bw,
+    aw * bw - ax * bx - ay * by - az * bz,
+  ];
+}
+
+function quatRot(
+  qx: number, qy: number, qz: number, qw: number,
+  vx: number, vy: number, vz: number,
+): [number, number, number] {
+  const tx = 2 * (qy * vz - qz * vy);
+  const ty = 2 * (qz * vx - qx * vz);
+  const tz = 2 * (qx * vy - qy * vx);
+  return [
+    vx + qw * tx + (qy * tz - qz * ty),
+    vy + qw * ty + (qz * tx - qx * tz),
+    vz + qw * tz + (qx * ty - qy * tx),
+  ];
+}
 
 export class JackpotTable {
   readonly disks: JackpotCoin[] = [];
@@ -115,6 +165,17 @@ export class JackpotTable {
   private lane = 0;
   private pose: Float32Array;
   private seed = 313;
+  private megaBody = 0;
+  private megaTipped = false;
+  private megaDone = false;
+  private megaBreaking = false;
+  private crackClock = 0;
+  private breakVel = { x: 0, y: 0, z: 0 };
+  private breakAng = { x: 0, y: 0, z: 0 };
+  private megaPose = { x: 0, y: MEGA_HALF_H, z: MEGA_CENTER_Z, qx: 0, qy: 0, qz: 0, qw: 1 };
+  private megaLocal: MegaFollower[] = [];
+
+  get isMegaBreaking() { return this.megaBreaking; }
 
   constructor(
     private world: PhysXPusherWorld,
@@ -206,6 +267,13 @@ export class JackpotTable {
       built: this.built,
       seed: this.seed >>> 0,
       disks: out,
+      mega: this.megaBody
+        ? {
+            x: round4(this.megaPose.x), y: round4(this.megaPose.y), z: round4(this.megaPose.z),
+            qx: round4(this.megaPose.qx), qy: round4(this.megaPose.qy), qz: round4(this.megaPose.qz), qw: round4(this.megaPose.qw),
+            tipped: this.megaTipped,
+          }
+        : null,
     };
   }
 
@@ -214,12 +282,18 @@ export class JackpotTable {
     const len = snap.disks.length;
     if (len < SNAP_STRIDE || len % SNAP_STRIDE !== 0) return false;
     const count = len / SNAP_STRIDE;
-    if (count > JP_CAPACITY) return false;
+    if (count > JP_WORD_CAPACITY) return false;
     if (![snap.phase, snap.drive, snap.gateProgress, snap.won, snap.lost, snap.built, snap.seed].every(Number.isFinite)) return false;
 
     const p = this.px;
     const raw = snap.disks;
     const created: JackpotCoin[] = [];
+    const hasMegaState = snap.mega !== undefined;
+    const wantMega = snap.mega !== null;
+    const megaPose = snap.mega && [snap.mega.x, snap.mega.y, snap.mega.z, snap.mega.qx, snap.mega.qy, snap.mega.qz, snap.mega.qw].every(Number.isFinite)
+      ? snap.mega
+      : { x: 0, y: MEGA_HALF_H, z: MEGA_CENTER_Z, qx: 0, qy: 0, qz: 0, qw: 1, tipped: false };
+    const mqLen = Math.hypot(megaPose.qx, megaPose.qy, megaPose.qz, megaPose.qw) || 1;
     for (let i = 0; i < count; i++) {
       const o = i * SNAP_STRIDE;
       const x = raw[o], y = raw[o + 1], z = raw[o + 2];
@@ -231,11 +305,13 @@ export class JackpotTable {
         return false;
       }
       if (Math.abs(x) > JP_HALF_W + 0.25 || y < -0.5 || y > 14 || z < -0.35 || z > JP_LOWER_EDGE + 0.25) continue;
-      // Rebuild the fixed centerpiece hollow tower cleanly upright below (heals any old fallen saves!).
-      if (tower === JP_MEGA_TOWER_ID) continue;
-      // Skip any loose coin from an old post-collapse save sitting directly inside the fixed ring wall.
-      if (tower === 0 && y < MEGA_ROWS * JP_THICK + 0.02) {
-        const dist = Math.hypot(x, z - MEGA_CENTER_Z);
+      // Visual mega-tower coins are driven by the single monolithic ring body below when standing.
+      // If refreshing mid-collapse (snap.mega === null), keep remaining coins as live dynamic coins!
+      if (tower === JP_MEGA_TOWER_ID && wantMega) continue;
+      const cleanTower = tower === JP_MEGA_TOWER_ID ? 0 : tower;
+      // Upgrade old collapsed saves (no snap.mega): drop loose coins stuck inside the ring wall.
+      if (!hasMegaState && cleanTower === 0 && y < MEGA_ROWS * JP_THICK + 0.02) {
+        const dist = Math.hypot(x - megaPose.x, z - megaPose.z);
         if (dist > MEGA_RING_R - JP_RADIUS * 0.92 && dist < MEGA_RING_R + JP_RADIUS * 0.92) continue;
       }
       const qLen = Math.hypot(qx, qy, qz, qw);
@@ -249,9 +325,9 @@ export class JackpotTable {
       p.px_place(id, x, y, z, qx, qy, qz, qw);
       p.px_velocity(id, 0, 0, 0, 0, 0, 0);
       const exit: 0 | 1 | -1 = z >= JP_LOWER_EDGE ? (Math.abs(x) <= JP_HOPPER_HALF_BASE ? 1 : -1) : 0;
-      created.push({ id, x, y, z, qx, qy, qz, qw, value, tower, exit, age: 1, fromDeck: fromDeck as 0 | 1, dropped, shower });
+      created.push({ id, x, y, z, qx, qy, qz, qw, value, tower: cleanTower, exit, age: 1, fromDeck: fromDeck as 0 | 1, dropped, shower });
     }
-    if (!created.length) return false;
+    if (!created.length && !wantMega) return false;
     this.disks.length = 0;
     this.disks.push(...created);
     this.phase = ((snap.phase % 1) + 1) % 1;
@@ -262,8 +338,20 @@ export class JackpotTable {
     this.built = Math.max(0, Math.floor(snap.built));
     this.seed = snap.seed >>> 0;
     this.holding = false;
-    // Always re-seat the centerpiece hollow coin tower upright & fixed to the floor.
-    this.towerAt(0, MEGA_CENTER_Z, JP_MEGA_TOWER_ID, MEGA_SIDES, MEGA_ROWS, MEGA_RMULT);
+    if (wantMega) {
+      this.spawnMegaTower(
+        megaPose.x, megaPose.y, megaPose.z,
+        megaPose.qx / mqLen, megaPose.qy / mqLen, megaPose.qz / mqLen, megaPose.qw / mqLen,
+        !!megaPose.tipped,
+      );
+      if (!megaPose.tipped) p.px_sleep?.(this.megaBody);
+    } else {
+      this.megaBody = 0;
+      this.megaLocal.length = 0;
+      this.megaDone = true;
+      this.megaTipped = false;
+      this.megaBreaking = false;
+    }
     const minZ = JP_UPPER_MIN_Z + (JP_DRIVE_MIN_Z - JP_UPPER_MIN_Z) * this.drive;
     const maxZ = JP_UPPER_MAX_Z + (JP_DRIVE_MAX_Z - JP_UPPER_MAX_Z) * this.drive;
     const midZ = (minZ + maxZ) * 0.5, ampZ = (maxZ - minZ) * 0.5;
@@ -291,10 +379,9 @@ export class JackpotTable {
     tower = 0, value = 1, fromDeck: 0 | 1 = 0, shower = false,
     yaw = this.rand() * Math.PI * 2, rx = 0, rz = 0,
   ): JackpotCoin {
-    const isMega = tower === JP_MEGA_TOWER_ID;
-    const id = this.px.px_coin(x, y, z, JP_RADIUS, JP_THICK, isMega ? 0 : COIN_MASS, isMega ? 1 : 0);
+    const id = this.px.px_coin(x, y, z, JP_RADIUS, JP_THICK, COIN_MASS, 0);
     if (!id) throw new Error('Coin creation failed');
-    if (!isMega) this.px.px_config(id, 0, 0.10, 0.30, 1);
+    this.px.px_config(id, 0, 0.10, 0.30, 1);
     const hy = yaw * 0.5, hx = rx * 0.5, hz = rz * 0.5;
     const cy = Math.cos(hy), sy = Math.sin(hy);
     const cx = Math.cos(hx), sx = Math.sin(hx);
@@ -305,10 +392,183 @@ export class JackpotTable {
     const qy = sy * cx * cz - cy * sx * sz;
     const qz = cy * cx * sz - sy * sx * cz;
     this.px.px_place(id, x, y, z, qx, qy, qz, qw);
-    if (isMega) this.px.px_target(id, x, y, z, qx, qy, qz, qw);
     const c: JackpotCoin = { id, x, y, z, qx, qy, qz, qw, value, tower, exit: 0, age: 0, fromDeck, dropped: false, shower };
     this.disks.push(c);
     return c;
+  }
+
+  // Spawn the centerpiece hollow 8-sided x 32-row tower as ONE heavy dynamic hollow-ring rigid body.
+  // The 256 visual silver coins follow its exact pose (zero stacking jitter, smooth forward sliding!)
+  // and burst into 256 real dynamic coins when it tips over the front bumper edge!
+  spawnMegaTower(
+    x = 0, y = MEGA_HALF_H, z = MEGA_CENTER_Z,
+    qx = 0, qy = 0, qz = 0, qw = 1,
+    tipped = false,
+  ) {
+    if (this.megaBody) {
+      this.px.px_remove(this.megaBody);
+      this.megaBody = 0;
+    }
+    for (let i = this.disks.length - 1; i >= 0; i--) {
+      if (this.disks[i].tower === JP_MEGA_TOWER_ID) {
+        if (this.disks[i].id > 0) this.px.px_remove(this.disks[i].id);
+        this.disks[i] = this.disks[this.disks.length - 1];
+        this.disks.pop();
+      }
+    }
+    const id = this.px.px_ring(x, y, z, MEGA_RING_R, MEGA_HALF_H, MEGA_WALL_HALF, MEGA_SIDES, MEGA_MASS);
+    if (!id) throw new Error('Monolithic coin tower creation failed');
+    this.px.px_place(id, x, y, z, qx, qy, qz, qw);
+    this.px.px_config(id, tipped ? 0 : LOCK_UPRIGHT, tipped ? 0.08 : 0.14, tipped ? 0.12 : 0.45, 1);
+    this.megaBody = id;
+    this.megaTipped = tipped;
+    this.megaDone = false;
+    this.megaBreaking = false;
+    this.crackClock = 0;
+    this.megaPose = { x, y, z, qx, qy, qz, qw };
+    this.megaLocal.length = 0;
+
+    let vid = -1000;
+    for (let row = 0; row < MEGA_ROWS; row++) {
+      const ly = -MEGA_HALF_H + (row + 0.5) * JP_THICK;
+      const isTop = row === MEGA_ROWS - 1;
+      const isCrown = row >= MEGA_ROWS - 2;
+      for (let i = 0; i < MEGA_SIDES; i++) {
+        const a = ((2 * i + (row % 2)) * Math.PI) / MEGA_SIDES;
+        const lx = Math.sin(a) * MEGA_RING_R;
+        const lz = Math.cos(a) * MEGA_RING_R;
+        const yaw = (((row * 7 + i * 13) * 2.39996) % (Math.PI * 2));
+        const lqy = Math.sin(yaw * 0.5), lqw = Math.cos(yaw * 0.5);
+        const value = isTop ? 25 : isCrown ? (i % 2 === 0 ? 5 : 3) : row % 3 === 2 ? 5 : row % 3 === 1 ? 3 : 1;
+        const c: JackpotCoin = {
+          id: vid--, x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1,
+          value, tower: JP_MEGA_TOWER_ID, exit: 0, age: 0, fromDeck: 0, dropped: false, shower: false,
+        };
+        this.disks.push(c);
+        this.megaLocal.push({ c, lx, ly, lz, lqx: 0, lqy, lqz: 0, lqw });
+      }
+    }
+    this.syncMegaCoins();
+  }
+
+  private syncMegaCoins(jitter = 0) {
+    const { x, y, z, qx, qy, qz, qw } = this.megaPose;
+    for (let i = 0; i < this.megaLocal.length; i++) {
+      const m = this.megaLocal[i];
+      let jx = 0, jz = 0;
+      if (jitter > 0) {
+        const row = (i / MEGA_SIDES) | 0;
+        const hFrac = 0.25 + (row / MEGA_ROWS) * 0.75;
+        jx = Math.sin(this.crackClock * 46 + row * 1.9) * jitter * hFrac;
+        jz = Math.cos(this.crackClock * 39 + row * 2.3) * jitter * hFrac;
+      }
+      const [rx, ry, rz] = quatRot(qx, qy, qz, qw, m.lx + jx, m.ly, m.lz + jz);
+      const [rqx, rqy, rqz, rqw] = quatMul(qx, qy, qz, qw, m.lqx, m.lqy, m.lqz, m.lqw);
+      const c = m.c;
+      c.x = x + rx; c.y = y + ry; c.z = z + rz;
+      c.qx = rqx; c.qy = rqy; c.qz = rqz; c.qw = rqw;
+    }
+  }
+
+  // Stage 2: Start progressive top-down collapse ("la tour qui se casse" ring by ring!).
+  private startBreakMegaTower() {
+    if (!this.megaBody) return;
+    const p = this.px;
+    p.px_vel(this.megaBody, 0);
+    const vx = this.pose[0], vy = this.pose[1], vz = this.pose[2];
+    const ax = this.pose[3], ay = this.pose[4], az = this.pose[5];
+    p.px_remove(this.megaBody);
+    this.megaBody = 0;
+    this.megaTipped = false;
+    this.megaBreaking = true;
+    this.megaDone = true;
+    this.breakVel = {
+      x: Math.max(-0.8, Math.min(0.8, vx)),
+      y: Math.max(-0.6, Math.min(0.8, vy)),
+      z: Math.max(0.65, Math.min(2.2, vz + 0.45)),
+    };
+    // Always pitch forward over the drop edge (+X rotation sends the top toward +Z hopper!).
+    this.breakAng = {
+      x: Math.max(1.45, Math.min(3.5, Math.abs(ax) + 1.35)),
+      y: Math.max(-0.6, Math.min(0.6, ay * 0.5)),
+      z: Math.max(-0.4, Math.min(0.4, az * 0.4)),
+    };
+    this.events.push({
+      kind: 'tower',
+      x: this.megaPose.x,
+      y: Math.max(0.8, this.megaPose.y + MEGA_HALF_H * 0.7),
+      z: Math.min(this.megaPose.z, JP_LOWER_EDGE),
+      value: 25,
+    });
+  }
+
+  // Peel the top remaining 8-coin ring off the leaning stack as real dynamic PhysX silver coins!
+  private stepBreakMegaTower() {
+    if (!this.megaBreaking) return;
+    const mp = this.megaPose;
+    // Integrate leaning slump + accelerating forward pitch.
+    this.breakVel.y = Math.max(-4.5, this.breakVel.y - 6.5 * DT);
+    mp.x += this.breakVel.x * DT;
+    mp.y = Math.max(-0.25, mp.y + this.breakVel.y * DT);
+    mp.z = Math.min(JP_LOWER_EDGE + 0.85, mp.z + this.breakVel.z * DT);
+    this.breakAng.x = Math.min(5.2, this.breakAng.x + 3.8 * DT);
+    const hx = this.breakAng.x * DT * 0.5;
+    const hy = this.breakAng.y * DT * 0.5;
+    const hz = this.breakAng.z * DT * 0.5;
+    const dLen = Math.hypot(hx, hy, hz, 1) || 1;
+    const [nqx, nqy, nqz, nqw] = quatMul(hx / dLen, hy / dLen, hz / dLen, 1 / dLen, mp.qx, mp.qy, mp.qz, mp.qw);
+    const qLen = Math.hypot(nqx, nqy, nqz, nqw) || 1;
+    mp.qx = nqx / qLen; mp.qy = nqy / qLen; mp.qz = nqz / qLen; mp.qw = nqw / qLen;
+    this.crackClock += DT;
+    this.syncMegaCoins(0.032);
+
+    // Peel 1 full 8-coin row per fixed 60Hz tick (~0.53s dramatic cascade from row 31 -> row 0!).
+    const p = this.px;
+    const take = Math.min(MEGA_SIDES, this.megaLocal.length);
+    const rowIdx = Math.floor((this.megaLocal.length - 1) / MEGA_SIDES);
+    let burstY = mp.y;
+    for (let k = 0; k < take; k++) {
+      const m = this.megaLocal.pop()!;
+      const c = m.c;
+      burstY = c.y;
+      const id = p.px_coin(c.x, c.y, c.z, JP_RADIUS, JP_THICK, COIN_MASS, 0);
+      if (!id) {
+        const idx = this.disks.indexOf(c);
+        if (idx >= 0) { this.disks[idx] = this.disks[this.disks.length - 1]; this.disks.pop(); }
+        continue;
+      }
+      p.px_config(id, 0, 0.06, 0.22, 1);
+      p.px_place(id, c.x, c.y, c.z, c.qx, c.qy, c.qz, c.qw);
+      const rx = c.x - mp.x, ry = c.y - mp.y, rz = c.z - mp.z;
+      const rLen = Math.hypot(rx, rz) || 1;
+      // Forward peel momentum + gentle outward ring spray so every row shears dramatically off!
+      const vx = this.breakVel.x + (this.breakAng.y * rz - this.breakAng.z * ry) + (rx / rLen) * (0.35 + this.rand() * 0.45);
+      const vy = this.breakVel.y + (this.breakAng.z * rx - this.breakAng.x * rz) * 0.45 + 0.15 + (this.rand() - 0.3) * 0.45;
+      const vz = this.breakVel.z + (this.breakAng.x * ry - this.breakAng.y * rx) * 0.65 + 0.45 + (rz / rLen) * (0.28 + this.rand() * 0.40);
+      p.px_velocity(
+        id, vx, vy, vz,
+        this.breakAng.x * 1.4 + (this.rand() - 0.5) * 7,
+        this.breakAng.y + (this.rand() - 0.5) * 5,
+        this.breakAng.z + (this.rand() - 0.5) * 7,
+      );
+      c.id = id;
+      c.tower = 0;
+      c.fromDeck = 0;
+      c.exit = 0;
+    }
+
+    if (rowIdx % 4 === 0 || this.megaLocal.length === 0) {
+      this.events.push({
+        kind: 'tower',
+        x: mp.x,
+        y: Math.max(0.35, burstY),
+        z: Math.min(mp.z + 0.35, JP_LOWER_EDGE),
+        value: 25,
+      });
+    }
+    if (this.megaLocal.length === 0) {
+      this.megaBreaking = false;
+    }
   }
 
   // Organic mound density field: coins bunch naturally in irregular heaps instead of a uniform carpet.
@@ -405,10 +665,11 @@ export class JackpotTable {
 
   private seedLowerDeck() {
     // Classic arcade silhouette: 2 short 6-sided flank towers (8 rows) framing ONE HUGE,
-    // TALL, HOLLOW 8-sided centerpiece coin tower (32 rows = 256 normal-size heavy coins!).
+    // TALL, HOLLOW 8-sided centerpiece coin tower (32 rows = 256 normal-size coins,
+    // simulated as ONE heavy sliding hollow-ring rigid body that bursts at the front edge!).
     this.towerAt(-6.25, 9.35, 1, 6, 8);
     this.towerAt(6.25, 9.35, 4, 6, 8);
-    this.towerAt(0, MEGA_CENTER_Z, JP_MEGA_TOWER_ID, MEGA_SIDES, MEGA_ROWS, MEGA_RMULT);
+    this.spawnMegaTower(0, MEGA_HALF_H, MEGA_CENTER_Z, 0, 0, 0, 1, false);
 
     const mounds: [number, number, number, number][] = [
       [-6.0, 8.2, 3.9, 2.3],
@@ -495,6 +756,7 @@ export class JackpotTable {
     this.upperFace = a[2] + JP_SHELF_LEN / 2;
     for (let i = this.disks.length - 1; i >= 0; i--) {
       const c = this.disks[i];
+      if (c.tower === JP_MEGA_TOWER_ID || c.id <= 0) continue;
       p.px_pose(c.id, 0);
       c.x = a[0]; c.y = a[1]; c.z = a[2]; c.qx = a[3]; c.qy = a[4]; c.qz = a[5]; c.qw = a[6];
       if (c.y <= -0.4 || c.z >= JP_LOWER_EDGE - 0.22 || Math.abs(c.x) > JP_HALF_W) {
@@ -505,6 +767,13 @@ export class JackpotTable {
         p.px_velocity(c.id, 0, 0, 0, 0, 0, 0);
         p.px_sleep?.(c.id);
       }
+    }
+    if (this.megaBody) {
+      p.px_pose(this.megaBody, 0);
+      this.megaPose = { x: a[0], y: a[1], z: a[2], qx: a[3], qy: a[4], qz: a[5], qw: a[6] };
+      this.syncMegaCoins();
+      p.px_velocity(this.megaBody, 0, 0, 0, 0, 0, 0);
+      p.px_sleep?.(this.megaBody);
     }
     this.events.length = 0;
   }
@@ -564,18 +833,18 @@ export class JackpotTable {
     return { x, y: JP_UPPER_Y + 0.85, z };
   }
 
-  // Spawn a real PhysX silver word coin right at the exact deck spot where the flying overlay coin landed!
-  spawnWordCoin(x: number, z: number, _tier: 'common' | 'silver' | 'gold') {
-    if (this.disks.length >= JP_CAPACITY) return false;
+  // Spawn a real PhysX silver word coin right at the exact deck spot where the pegboard coin exited!
+  spawnWordCoin(x: number, z: number, _tier: 'common' | 'silver' | 'gold', vxHint = 0) {
+    if (this.disks.length >= JP_WORD_CAPACITY) return false;
     for (const dz of [0, -0.5, 0.5]) {
       const cz = Math.max(0.9, Math.min(this.upperFace - 0.65, z + dz));
       const y = JP_UPPER_Y + 0.9;
       if (this.occupied3D(x, y, cz, 0.48)) continue;
       const val = 1;
       const c = this.add(x, y, cz, 0, val, 1);
-      c.qx = Math.sin(0.55); c.qw = Math.cos(0.55); c.qy = 0;
+      c.qx = Math.SQRT1_2; c.qw = Math.SQRT1_2; c.qy = 0;
       this.px.px_place(c.id, x, y, cz, c.qx, 0, 0, c.qw);
-      this.px.px_velocity(c.id, (this.rand() - 0.5) * 0.5, -5.2, 0.45, 13 + this.rand() * 8, 1.8, (this.rand() - 0.5) * 3);
+      this.px.px_velocity(c.id, vxHint + (this.rand() - 0.5) * 0.35, -5.2, 0.40, 0, 0, 0);
       this.events.push({ kind: 'chute', x, y, z: cz, value: val });
       return true;
     }
@@ -583,34 +852,52 @@ export class JackpotTable {
     const y = JP_UPPER_Y + 2.2;
     const val = 1;
     const c = this.add(x, y, Math.max(0.95, Math.min(this.upperFace - 0.7, z)), 0, val, 1);
-    this.px.px_velocity(c.id, (this.rand() - 0.5) * 0.6, -5.8, 0.45, 14, 1.5, (this.rand() - 0.5) * 3);
+    c.qx = Math.SQRT1_2; c.qw = Math.SQRT1_2; c.qy = 0;
+    this.px.px_place(c.id, x, y, Math.max(0.95, Math.min(this.upperFace - 0.7, z)), c.qx, 0, 0, c.qw);
+    this.px.px_velocity(c.id, vxHint + (this.rand() - 0.5) * 0.4, -5.8, 0.40, 0, 0, 0);
     this.events.push({ kind: 'chute', x, y, z, value: val });
     return true;
   }
 
-  onWordMint?: (m: { x: number; y: number; tier: 'common' | 'silver' | 'gold' }, target: { x: number; y: number; z: number }) => void;
+  // Spawn a real PhysX silver jackpot coin right where it exited the bottom of the pegboard!
+  spawnChuteCoin(x: number, z: number, value: number, vxHint = 0) {
+    if (this.disks.length >= JP_WORD_CAPACITY) return false;
+    const cz = Math.max(0.52, Math.min(this.upperFace - 0.65, z));
+    const y = JP_UPPER_Y + 1.15 + this.rand() * 0.30;
+    const c = this.add(x, y, cz, 0, value, 1, true);
+    c.qx = Math.SQRT1_2; c.qw = Math.SQRT1_2; c.qy = 0;
+    this.px.px_place(c.id, x, y, cz, c.qx, 0, 0, c.qw);
+    this.px.px_velocity(c.id, vxHint + (this.rand() - 0.5) * 0.3, -4.6, 0.45 + this.rand() * 0.25, 0, 0, 0);
+    if (this.rand() < 0.25) this.events.push({ kind: 'chute', x, y, z: cz, value });
+    return true;
+  }
 
-  // Word coins launch visually from exact word screen position (via onWordMint overlay)
-  // and hand off seamlessly into real PhysX on impact! (Falls back to direct spawn in Node tests.)
+  onWordMint?: (m: { x: number; y: number; tier: 'common' | 'silver' | 'gold' }, target: { x: number; y: number; z: number }) => void;
+  onJackpotDrop?: (normX: number, value: number) => boolean;
+  boardJackpotCount?: () => number;
+
+  // Word coins launch ALL coins of the completed word immediately from exact word screen position
+  // (using reserved headroom above JP_CAPACITY so jackpots never block typed words!).
   private mint(run: KoiRun, narrow = false) {
-    const m = run.mints[0];
-    if (!m || this.disks.length >= JP_CAPACITY) return;
-    const target = this.wordTarget(m.x, narrow);
-    if (this.onWordMint) {
-      this.onWordMint(m, target);
+    let launched = 0;
+    while (run.mints.length > 0 && launched < 6 && this.disks.length < JP_WORD_CAPACITY) {
+      const m = run.mints[0];
+      const target = this.wordTarget(m.x, narrow);
+      if (this.onWordMint) {
+        this.onWordMint(m, target);
+      } else {
+        this.spawnWordCoin(target.x, target.z, m.tier);
+      }
       run.mints.shift();
       run.pending = Math.max(0, run.pending - 1);
-      return;
+      launched++;
     }
-    this.spawnWordCoin(target.x, target.z, m.tier);
-    run.mints.shift();
-    run.pending = Math.max(0, run.pending - 1);
   }
 
   // Non-stop vertical gravity avalanche straight down out of the wide top slot payout chute!
-  // Zero cannon projection and zero batch pauses: ~100 real PhysX coins/s continuously drop,
-  // land on the upper moving deck, cascade over the upper lip, topple the towers, channel
-  // between the angled funnel gates, and pour right off the front lip into the hopper!
+  // Zero cannon projection and zero batch pauses: ~200 real PhysX coins/s continuously drop,
+  // land on the upper moving deck, cascade over the upper lip, push the centerpiece tower,
+  // channel between the angled funnel gates, and pour right off the front lip into the hopper!
   private spawnShower(run: KoiRun) {
     const j = run.jackpot;
     if (!j || !(j.showerQueue > 0)) {
@@ -619,28 +906,46 @@ export class JackpotTable {
       return;
     }
     this.showerActive = j.showerQueue;
-    this.showerAccum = Math.min(3, this.showerAccum + DT * 100);
+    this.showerAccum = Math.min(6, this.showerAccum + DT * 200);
     let toDrop = Math.min(j.showerQueue, Math.floor(this.showerAccum));
     this.showerAccum -= toDrop;
-    while (toDrop > 0 && j.showerQueue > 0 && this.disks.length < JP_CAPACITY) {
+    const usePegs = !!this.onJackpotDrop;
+    while (toDrop > 0 && j.showerQueue > 0 && this.disks.length + (this.boardJackpotCount?.() ?? 0) < JP_CAPACITY) {
+      if (usePegs) {
+        const k = this.showerIdx;
+        const normX = ((k * 0.38196601125) % 1);
+        const koi = run.marked > 0;
+        const val = koi ? 25 : (this.rand() < 0.10 ? 5 : this.rand() < 0.28 ? 3 : 1);
+        if (!this.onJackpotDrop!(normX, val)) break;
+        if (koi) { run.marked--; run.pending = Math.max(0, run.pending - 1); }
+        j.showerQueue--;
+        if (j.payoutQueue > 0) {
+          j.payoutQueue--;
+          run.collect(1);
+        }
+        this.showerIdx++;
+        this.showerActive = j.showerQueue;
+        toDrop--;
+        continue;
+      }
       let placed = false;
-      for (let tr = 0; tr < 6; tr++) {
-        const k = this.showerIdx + tr * 13;
-        // Quasirandom spread across the full wide chute mouth (zero single-column jamming!).
-        const x = ((k * 3.713) % 13.0) - 6.5;
-        const z = 0.55 + ((k * 0.6180339887) % 1) * 1.15;
-        const y = JP_UPPER_Y + 2.02 + (k % 3) * 0.14;
-        if (this.occupied3D(x, y, z, 0.36)) continue;
+      for (let tr = 0; tr < 16; tr++) {
+        const k = this.showerIdx + tr * 17;
+        // Quasirandom spread across the full wide chute mouth & 4 height bands (zero jamming!).
+        const x = ((k * 3.713) % 13.6) - 6.8;
+        const z = 0.48 + ((k * 0.6180339887) % 1) * 1.45;
+        const y = JP_UPPER_Y + 1.92 + (k % 4) * 0.16;
+        if (this.occupied3D(x, y, z, 0.26)) continue;
 
         const koi = run.marked > 0;
         const val = koi ? 25 : (this.rand() < 0.10 ? 5 : this.rand() < 0.28 ? 3 : 1);
-        const c = this.add(x, y, z, 0, val, 1, true, this.rand() * Math.PI * 2, (this.rand() - 0.5) * 0.22, (this.rand() - 0.5) * 0.22);
-        // Pure vertical gravity drop with just enough forward clear off the chute lip (no shooting!).
+        const c = this.add(x, y, z, 0, val, 1, true, this.rand() * Math.PI * 2, (this.rand() - 0.5) * 0.24, (this.rand() - 0.5) * 0.24);
+        // Pure vertical gravity drop with gentle forward clear off the chute lip (no shooting!).
         this.px.px_velocity(
           c.id,
-          (this.rand() - 0.5) * 0.28,
-          -2.8,
-          0.35 + this.rand() * 0.30,
+          (this.rand() - 0.5) * 0.30,
+          -3.4,
+          0.42 + this.rand() * 0.35,
           (this.rand() - 0.5) * 2.5,
           (this.rand() - 0.5) * 1.5,
           (this.rand() - 0.5) * 2.5,
@@ -653,7 +958,7 @@ export class JackpotTable {
         }
         this.showerIdx++;
         this.showerActive = j.showerQueue;
-        if (this.showerIdx % 4 === 0) this.events.push({ kind: 'chute', x, y, z, value: val });
+        if (this.showerIdx % 5 === 0) this.events.push({ kind: 'chute', x, y, z, value: val });
         toDrop--;
         placed = true;
         break;
@@ -695,7 +1000,11 @@ export class JackpotTable {
     this.tiltCool = 2.4;
     for (let i = 0; i < this.disks.length; i++) {
       const c = this.disks[i];
+      if (c.id <= 0) continue;
       this.px.px_impulse(c.id, Math.sin(c.id * 2.399) * 0.0042, 0.002, 0.0062);
+    }
+    if (this.megaBody) {
+      this.px.px_impulse(this.megaBody, 0, 0.08, 0.32);
     }
     return true;
   }
@@ -732,6 +1041,7 @@ export class JackpotTable {
     }
     this.spawnShower(run);
     this.feed(run);
+    this.stepBreakMegaTower();
     const midZ = (minZ + maxZ) * 0.5;
     const ampZ = (maxZ - minZ) * 0.5;
     const targetFace = midZ + ampZ * Math.cos(this.phase * Math.PI * 2);
@@ -747,8 +1057,36 @@ export class JackpotTable {
     p.px_pose(this.shelfId, 0);
     this.upperFace = a[2] + JP_SHELF_LEN / 2;
 
+    if (this.megaBody) {
+      p.px_pose(this.megaBody, 0);
+      this.megaPose = { x: a[0], y: a[1], z: a[2], qx: a[3], qy: a[4], qz: a[5], qw: a[6] };
+      // Unlock pitch/roll as soon as the front overhang starts clearing the retaining lip so gravity tips it!
+      if (!this.megaTipped && (a[2] >= MEGA_TIP_Z || a[1] < MEGA_HALF_H - 0.16)) {
+        this.megaTipped = true;
+        p.px_config(this.megaBody, 0, 0.06, 0.10, 1);
+        this.events.push({ kind: 'towerCrack', x: a[0], y: Math.max(0.6, a[1]), z: Math.min(a[2], JP_LOWER_EDGE), value: 25 });
+      }
+      // Compute tilt of tower's local +Y axis relative to world +Y: dot = 1 - 2*(qx^2 + qz^2).
+      const upY = 1 - 2 * (a[3] * a[3] + a[5] * a[5]);
+      const tiltRad = Math.acos(Math.max(-1, Math.min(1, upY)));
+      let crackJitter = 0;
+      if (this.megaTipped) {
+        const prevTick = Math.floor(this.crackClock / 0.11);
+        this.crackClock += DT;
+        if (Math.floor(this.crackClock / 0.11) > prevTick) {
+          this.events.push({ kind: 'towerCrack', x: a[0], y: Math.max(0.6, a[1] + 0.5), z: Math.min(a[2], JP_LOWER_EDGE), value: 25 });
+        }
+        crackJitter = Math.min(0.055, 0.012 + (tiltRad / MEGA_BREAK_TILT) * 0.043);
+      }
+      this.syncMegaCoins(crackJitter);
+      if ((this.megaTipped && (tiltRad >= MEGA_BREAK_TILT || a[1] <= MEGA_HALF_H - 0.18)) || a[2] >= MEGA_SHATTER_Z || a[1] <= -0.3) {
+        this.startBreakMegaTower();
+      }
+    }
+
     for (let i = this.disks.length - 1; i >= 0; i--) {
       const c = this.disks[i];
+      if (c.tower === JP_MEGA_TOWER_ID || c.id <= 0) continue;
       p.px_pose(c.id, 0);
       c.x = a[0]; c.y = a[1]; c.z = a[2]; c.qx = a[3]; c.qy = a[4]; c.qz = a[5]; c.qw = a[6];
 
